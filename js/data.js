@@ -24,7 +24,7 @@ window.VN_DATA = (function () {
     nagant:    { name: "Lady Nagant",      color: "#8a63c9", img: "assets/characters/nagant.webp",    h: 62 },
     mrtim:     { name: "Mr Tim",           color: "#d1a73c", img: "assets/characters/mrtim.webp",     h: 76 },
     minion:    { name: "The Hollow",       color: "#8a8a98", img: "assets/characters/minion.webp",    h: 60 },
-    aiboss:    { name: "MIDAS",            color: "#4fd0ff", img: "assets/characters/aiboss.webp",    h: 46 },
+    aiboss:    { name: "CORTEX-9",            color: "#4fd0ff", img: "assets/characters/aiboss.webp",    h: 46 },
   };
 
   // `name` is shown in the Memories gallery. Backgrounds unlock when first seen.

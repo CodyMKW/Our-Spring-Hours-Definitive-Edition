@@ -168,13 +168,13 @@ window.BD = window.BD || {};
       ],
     },
     {
-      id: "aiboss", name: "MIDAS", color: "#4fd0ff", img: "../assets/characters/aiboss.webp", bg: "server_core",
-      tag: "Everything optimised",
-      ability: { name: "Golden Touch", icon: "✦", desc: "Your next five merges score triple. Passive: you can see the next three pieces." },
-      quips: { start: ["Calculating optimal drop.", "Parameters accepted."], merge: ["Efficient.", "Logged."], big: ["Exceeds projections."], combo: ["Chain detected."], ability: ["Applying multiplier."], over: ["Error. Recalculating."] },
+      id: "aiboss", name: "CORTEX-9", color: "#4fd0ff", img: "../assets/characters/aiboss.webp", bg: "server_core",
+      tag: "Every outcome, pre-calculated",
+      ability: { name: "Optimal Solution", icon: "∞", desc: "Solves the jar: every matching pair merges at once, chaining until no pairs are left. Passive: sees the next four pieces and charges 60% faster." },
+      quips: { start: ["Calculating optimal drop.", "Parameters accepted."], merge: ["Efficient.", "Logged."], big: ["Exceeds projections."], combo: ["Chain detected."], ability: ["Solving."], over: ["Error. Recalculating."] },
       unlocks: [
-        { text: "Finish Bonus Story II, Hostile Takeover", kind: "vn", check: finished(P5) },
-        { text: "Land a 5-chain combo", kind: "game", check: (s) => s.bestCombo >= 5 },
+        { text: "Reach the true ending of Bonus Story II, Friendly Takeover", kind: "vn", check: finished(["ending_takeover"]) },
+        { text: "Score 15,000 in a single game", kind: "game", check: (s) => s.best >= 15000 },
       ],
     },
   ];

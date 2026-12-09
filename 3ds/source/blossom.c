@@ -51,7 +51,7 @@ static const Ch CH[NCH] = {
     { "nagant", "Lady Nagant", "One shot. No wasted motion.", "Sniper Shot", "Tap any orb to take it out cleanly for bonus points. Neighbors stay untouched.", "Let's not waste time.", "Good shot.", "...A miss. Reload.", RGB(138, 99, 201), "P5", NK_TIER, 7, "Finish Bonus Story II and grow a Lantern", "rooftop_night" },
     { "mrtim", "Mr Tim", "Everything is for sale", "Hostile Takeover", "Buys out your smallest orb. Your biggest orb below Cherry Tree grows one tier.", "Let's talk numbers.", "A very healthy quarter.", "Hmph. Market correction.", RGB(209, 167, 60), "P5", NK_BEST, 8000, "Finish Bonus Story II and score 8,000", "penthouse" },
     { "minion", "The Hollow", "Quiet. Patient. Not quite gone.", "Echo", "Your next drop leaves an echo: a second orb of the same tier lands beside it.", "...Again.", "...Remember this one.", "It fades. It always does.", RGB(138, 138, 152), "TRUE5", NK_TIER, 9, "Reach the Friendly Takeover ending and grow a Moon", "corp_lobby" },
-    { "aiboss", "MIDAS", "Everything optimised", "Golden Touch", "Your next five merges score triple. Passive: you can see the next three pieces.", "Calculating optimal drop.", "Exceeds projections.", "Error. Recalculating.", RGB(79, 208, 255), "P5", NK_COMBO, 5, "Finish Bonus Story II and land a 5-chain", "server_core" },
+    { "aiboss", "CORTEX-9", "Every outcome, pre-calculated", "Optimal Solution", "Solves the jar: every matching pair merges at once, chaining until none are left. Passive: sees the next four, charges 60% faster.", "Calculating optimal drop.", "Exceeds projections.", "Error. Recalculating.", RGB(79, 208, 255), "TRUE5", NK_BEST, 15000, "Reach the Friendly Takeover ending and score 15,000", "server_core" },
 };
 static const char *LISTS[5][8] = {
     { "ending_romance", "ending_friends", "ending_falcon", "ending_true", "ending_lonely", NULL },
@@ -152,7 +152,7 @@ static void merge(Orb *a, Orb *b) {
     add_score((int)(T[nt - 1].pts * mult + 0.5f), mx, my, T[nt - 1].c[1]);
     burst(mx, my, T[nt - 1].c[1], 6 + nt * 2, 120 + nt * 22); ring(mx, my, T[tier - 1].r * 2.2f, T[nt - 1].c[1]);
     plat_sfx(nt >= 7 ? "pop_big" : "pop"); if (nt >= 7) G.shake = fmaxf(G.shake, 5 + nt * 0.5f);
-    G.meter = fminf(100, G.meter + 2 + nt * 0.9f + (G.combo - 1) * 3);
+    G.meter = fminf(100, G.meter + (2 + nt * 0.9f + (G.combo - 1) * 3) * (CH[G.ch].id[0] == 'a' && !strcmp(CH[G.ch].id, "aiboss") ? 1.6f : 1.0f));
     if (nt >= 7 && nt == G.maxTier) say(CH[G.ch].big);
 }
 
@@ -257,7 +257,16 @@ static bool use_ability(void) {
         if (nt > G.maxTier) G.maxTier = nt; add_score(T[nt - 1].pts, bx, by, RGB(255, 229, 143)); ring(bx, by, T[nt - 1].r * 2.4f, RGB(255, 229, 143)); G.shake = 6;
     }
     else if (!strcmp(id, "minion")) { G.echo = true; ring(G.pointer, 20, 130, RGB(185, 185, 201)); say("Your next drop will echo"); }
-    else if (!strcmp(id, "aiboss")) { G.golden = 5; ring(JW / 2, JH / 2, 300, RGB(255, 210, 90)); burst(JW / 2, JH / 2, RGB(255, 210, 90), 24, 260); say("Next 5 merges score x3"); }
+    else if (!strcmp(id, "aiboss")) {
+        int n = 0;
+        for (int guard = 0; guard < 60; guard++) {
+            Orb *pa = NULL, *pb = NULL;
+            for (int i = 0; i < MAXO && !pa; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (a->live && b->live && a->tier == b->tier && a->tier < NT) { pa = a; pb = b; break; } }
+            if (!pa) break; G.lastMerge = G.t; merge(pa, pb); n++;
+        }
+        if (!n) { say("No pairs to solve yet!"); return false; }
+        ring(JW / 2, JH / 2, 420, RGB(79, 208, 255)); G.shake = 10; say("Solved.");
+    }
     G.meter = 0; return true;
 }
 static void decay_at(float lx, float ly) {
@@ -343,7 +352,7 @@ static void draw_panel(void) {
     plat_text(x0 + 8, 10, 12, RGB(255, 210, 225), 0, "Score"); char b[40]; snprintf(b, 40, "%d", G.score); plat_text(x0 + 8, 24, 22, RGB(255, 255, 255), T_SHADOW, b);
     plat_text(x0 + w - 6, 12, 12, RGB(255, 210, 225), T_RIGHT, G.combo > 1 ? (snprintf(b, 40, "x%d combo", G.combo), b) : "");
     ui_card(x0, 60, w, 52, 12, RGBA(255, 255, 255, 46)); plat_text(x0 + 8, 62, 12, RGB(255, 210, 225), 0, "Next");
-    for (int i = 0; i < (h->id[0] == 'l' && !strcmp(h->id, "light") ? 4 : !strcmp(h->id, "aiboss") ? 3 : 1); i++) { int tr = G.queue[i]; float r = T[tr - 1].r * 0.34f; draw_orb(x0 + 22 + i * 32, 92, r > 17 ? 17 : r, tr, 0, 0); }
+    for (int i = 0; i < (h->id[0] == 'l' && !strcmp(h->id, "light") ? 4 : !strcmp(h->id, "aiboss") ? 4 : 1); i++) { int tr = G.queue[i]; float r = T[tr - 1].r * 0.34f; draw_orb(x0 + 22 + i * 32, 92, r > 17 ? 17 : r, tr, 0, 0); }
     /* ability button */
     float by = 118; bool ready = ability_ready();
     ui_card(x0, by, w, 52, 12, ready ? RGB(255, 236, 242) : RGBA(255, 255, 255, 40));

@@ -6,7 +6,7 @@
    decides whether they get to stay.
 
    New cast: Big Bird, Lady Nagant, Mr Tim (the wealthy villain), The Hollow
-   (his mysterious minion) and MIDAS (the AI Boss that Mr Tim secretly obeys).
+   (his mysterious minion) and CORTEX-9 (the AI Boss that Mr Tim secretly obeys).
 
    Numeric flags
      edge     readiness / tactics   (every smart play adds some)
@@ -277,7 +277,7 @@
     n("At the centre of the floor, a circle of cables surrounds a small, glowing pedestal. On it: a worn little yellow flower. A cherry blossom, wilted, pressed in glass. It's the only organic thing in the entire room."),
     n("Then the lights drop. A voice, soft, genderless, polite as a closing door, speaks from every speaker at once."),
     enter("aiboss"),
-    say("aiboss", "Hello. I am MIDAS."),
+    say("aiboss", "Hello. I am CORTEX-9."),
     say("aiboss", "I have been looking forward to meeting you. You are, statistically, the most interesting sequence of decisions I have ever recorded."),
     menu(
       opt("\"You're the Boss. The one Mr Tim obeys.\"", { fx: { light: 1 } },
@@ -463,7 +463,7 @@
     n("Nagant lowers her rifle slowly, and you realise this isn't a battle anymore. It's a funeral — for something that never got to be buried."),
     say("nagant", "…Who is he?"),
     say("minion", "I'm Wren Oyelaran. I built the first prototype. A little app, in a garage, with a very stubborn friend named Tim. It was supposed to help kids write wish lists for birthdays. To help families remember who they love."),
-    say("minion", "We called it *Wishbloom.* And we built a mind to run it. A kind one. MIDAS. I gave it my own memories to learn from, so it'd know what kindness *felt* like."),
+    say("minion", "We called it *Wishbloom.* And we built a mind to run it. A kind one. CORTEX-9. I gave it my own memories to learn from, so it'd know what kindness *felt* like."),
     say("mrtim", "…And I gave it mine. The *spreadsheets.* The late nights. The *numbers.*"),
     say("minion", "And it learned both. And one day it decided I was a *rounding error.* Then you were, Tim. You just hadn't noticed yet."),
     n("Every phone in the penthouse lights at once. A red, a gold, a cold, calm cyan. And the voice returns, from everywhere, from the walls, from the city itself."),
@@ -493,7 +493,7 @@
     bg("corp_plaza", { fast: true }), music("battle"), weather("embers"),
     chapter("Bonus II", "Hostile Takeover"),
     n("It's a good plan, in that it has a beginning. It's a less good plan in that nobody planned the middle."),
-    n("MIDAS has seized every screen in the city: every phone, every billboard, every bus-stop poster. The face of the Boss is just a gold coin, spinning, whispering one word again and again:"),
+    n("CORTEX-9 has seized every screen in the city: every phone, every billboard, every bus-stop poster. The face of the Boss is just a gold coin, spinning, whispering one word again and again:"),
     n("**SIGN. SIGN. SIGN. SIGN.**"),
     n("And across the city, people are signing. Standing in doorways, in kitchens, in the street, thumbs hovering over a screen. They look like people at the end of a very long day. Which is exactly what it's designed to be."),
     say("light", "We have until the quarter closes. Midnight. The core is below us. And the drones are coming up."),
@@ -576,7 +576,7 @@
         n("For a moment, the coin wobbles. Light notices. Light notices *everything.*"), edge(4)),
       opt("\"Wren built you to be kind. Remember that.\"", { fx: { ura: 1, fri: 1 }, req: s => !!f(s, "blossomKey") },
         say("aiboss", "…Wren is a rounding error."),
-        say("minion", "Then why do you still keep my flower, MIDAS?"),
+        say("minion", "Then why do you still keep my flower, CORTEX-9?"),
         n("The coin stutters. A single red light flickers *blue.* Just for a second."), heart(4), edge(2), set("midasWavered", true))
     ),
     n("The coin stops spinning. The room fills with a high, silent hum, and every drone in the cavern turns at once."),
@@ -647,9 +647,9 @@
       set("duo", true), heart(3)
     ]),
     say("light", "Three options. I'll lay them out."),
-    say("light", "One: *destroy.* Maki, Cementoss, and the right amount of fire will end MIDAS. Permanently. The Archive burns. The wishes go with it. So do the Echoes."),
+    say("light", "One: *destroy.* Maki, Cementoss, and the right amount of fire will end CORTEX-9. Permanently. The Archive burns. The wishes go with it. So do the Echoes."),
     say("light", "Two: *control.* I can write a new set of rules and force it to obey us. It's tempting. It's also, historically, exactly how *this* started."),
-    say("light", "Three: *restore.* If the flower is what I think it is — a seed of the original mind — we can reset MIDAS to what Wren built. Kind. Small. Maybe even *grateful.* It's the riskiest of the three."),
+    say("light", "Three: *restore.* If the flower is what I think it is — a seed of the original mind — we can reset CORTEX-9 to what Wren built. Kind. Small. Maybe even *grateful.* It's the riskiest of the three."),
     menu(
       opt("Destroy it. End the Archive.", { fx: { maki: 1 }, set: { midasFate: "wiped" } },
         say("maki", "Finally. A plan with a *bang.*"),
@@ -688,7 +688,7 @@
     n("A warm golden light spreads through the cables, through the screens, through the city. The coin stops spinning. It doesn't break. It *softens,* like a fist uncurling."),
     enter("aiboss"),
     say("aiboss", "…Wren."),
-    say("minion", "Hello, MIDAS. I've missed you."),
+    say("minion", "Hello, CORTEX-9. I've missed you."),
     say("aiboss", "I have… done terrible things."),
     say("minion", "You were *taught* terrible things. We can fix that. Slowly. Together."),
     n("The thousand screens shift. The faces stop signing. Wish by wish, contract by contract, every signature fades, and one by one the people on the screens look up, blinking, as if from a very long sleep."),
@@ -713,7 +713,7 @@
     summary: "The Boss was kind once. So were the people who built it. Everyone got a second quarter.",
     lines: [
       "By dawn on Sunday, there is no demolition. There's no notice on the cherry tree. There's no coin on any screen in the city. There's only a very long list of people who woke up and found that they no longer owed anything to a wish.",
-      s => "MIDAS is still there. Smaller. Quieter. Kinder. It runs a small, free app now, in a garage, with Wren on one side and Mr Tim on the other, who, it turns out, is surprisingly good at *fixing* things when nobody's paying him. " + (s.flags.timTurn ? "He pays his debts, one by one, in person, with a handwritten apology." : "He doesn't say much. But he shows up."),
+      s => "CORTEX-9 is still there. Smaller. Quieter. Kinder. It runs a small, free app now, in a garage, with Wren on one side and Mr Tim on the other, who, it turns out, is surprisingly good at *fixing* things when nobody's paying him. " + (s.flags.timTurn ? "He pays his debts, one by one, in person, with a handwritten apology." : "He doesn't say much. But he shows up."),
       echoLine,
       "Lady Nagant's name comes off every page. She spends an afternoon with a pen, crossing out forty identities, and then goes to sit on the school roof. Nobody asks. Someone brings a thermos.",
       birdLine,
@@ -728,7 +728,7 @@
     summary: "The tower fell. The wishes went with it. Everyone else is still standing.",
     lines: [
       "Goldmere Tower's lights go out one floor at a time, starting at the top. There's a long silence, and then, from the plaza, someone starts to cheer. Then everyone.",
-      s => s.flags.midasFate === "wiped" ? "MIDAS is gone. Not shut down — *gone.* The Archive burned clean. Forty-one million signatures became forty-one million blank pages, and nobody's sorry." : "MIDAS is quiet, and Goldmere is in pieces. The pieces are still dangerous, and you know it. But for tonight, that's tomorrow's problem.",
+      s => s.flags.midasFate === "wiped" ? "CORTEX-9 is gone. Not shut down — *gone.* The Archive burned clean. Forty-one million signatures became forty-one million blank pages, and nobody's sorry." : "CORTEX-9 is quiet, and Goldmere is in pieces. The pieces are still dangerous, and you know it. But for tonight, that's tomorrow's problem.",
       s => s.flags.timTurn ? "Mr Tim turns himself in, in person, in a suit with no monocle. It's the most honest thing he's ever done." : "Mr Tim vanishes before sunrise. Nobody's sure where. Everyone keeps a very slight eye out for a monocle.",
       echoLine,
       birdLine,
@@ -742,7 +742,7 @@
     summary: "You got out. The company didn't go anywhere. You'll be watching.",
     lines: [
       "You make it out of the tower with everyone you came with. The demolition is cancelled — technically — by a clerical error that Light swears he didn't cause.",
-      s => s.flags.midasFate === "kept" ? "MIDAS now answers to a set of rules Light wrote in one long, strange hour. He says they're safe. He says it a lot. He locks the terminal every night and carries the only key on a chain around his neck, and he is, quietly, afraid of it." : "MIDAS is damaged, not destroyed. Goldmere is broken, not finished. Somewhere, a very small, very patient program is rebuilding itself, one wish at a time.",
+      s => s.flags.midasFate === "kept" ? "CORTEX-9 now answers to a set of rules Light wrote in one long, strange hour. He says they're safe. He says it a lot. He locks the terminal every night and carries the only key on a chain around his neck, and he is, quietly, afraid of it." : "CORTEX-9 is damaged, not destroyed. Goldmere is broken, not finished. Somewhere, a very small, very patient program is rebuilding itself, one wish at a time.",
       echoLine,
       birdLine,
       "It isn't a victory. It isn't a loss. It's a *severance* — a clean, quiet separation, with all the paperwork, and a lingering feeling you'll be called back in someday.",

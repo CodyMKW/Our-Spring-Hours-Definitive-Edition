@@ -84,7 +84,7 @@
       for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return i + 1; }
       return 1;
     }
-    get previewCount() { return this.char.id === "light" ? 4 : this.char.id === "aiboss" ? 3 : 1; }
+    get previewCount() { return this.char.id === "light" ? 4 : this.char.id === "aiboss" ? 4 : 1; }
 
     /* ------------------------------------------------------------ orbs */
     makeOrb(tier, x, y, vx, vy, pop) {
@@ -154,7 +154,7 @@
       this.burst(mx, my, [T[nt - 1].c[0], T[nt - 1].c[1], "#fff"], 8 + nt * 3, 120 + nt * 22);
       this.ring(mx, my, T[tier - 1].r * 2.2, T[nt - 1].c[1]);
       if (!silent) { BD.sfx.pop(nt, this.combo); this.shake = Math.max(this.shake, nt >= 7 ? 5 + nt * 0.5 : 0); }
-      this.meter = Math.min(100, this.meter + 2 + nt * 0.9 + (this.combo - 1) * 3);
+      this.meter = Math.min(100, this.meter + (2 + nt * 0.9 + (this.combo - 1) * 3) * (this.char.id === "aiboss" ? 1.6 : 1));
       if (this.combo >= 2 && this.hooks.toast) this.hooks.toast(`Combo x${this.combo}!`, "combo");
       if (this.hooks.merged) this.hooks.merged({ nt, combo: this.combo, full: false });
       if (this.combo === 3) this.say("combo"); else if (nt >= 7 && nt === this.maxTier) this.say("big"); else if (this.merges % 9 === 0) this.say("merge");
@@ -228,7 +228,16 @@
       this.maxTier = Math.max(this.maxTier, nt); this.addScore(T[nt - 1].pts, p.x, p.y, "#ffe58f", 20); this.ring(p.x, p.y, T[nt - 1].r * 2.4, "#ffe58f"); this.shake = 6; return true;
     }
     abEcho() { this.echo = true; BD.sfx.ability("echo"); this.ring(this.pointerX, -46, 130, "#b9b9c9"); if (this.hooks.toast) this.hooks.toast("Your next drop will echo", "info"); }
-    abGolden() { this.golden = 5; BD.sfx.ability("ledger"); this.ring(W / 2, H / 2, 300, "#ffd25a"); this.burst(W / 2, H / 2, ["#ffd25a", "#fff1b8"], 30, 260); if (this.hooks.toast) this.hooks.toast("Next 5 merges score x3", "info"); }
+    abGolden() { // CORTEX-9: solve the board: merge every matching pair, repeatedly, until none are left
+      let n = 0, guard = 0;
+      for (;;) {
+        if (++guard > 60) break; let pair = null;
+        for (let i = 0; i < this.orbs.length && !pair; i++) for (let j = i + 1; j < this.orbs.length; j++) { const a = this.orbs[i], b = this.orbs[j]; if (a.orb.tier > 0 && a.orb.tier === b.orb.tier && a.orb.tier < T.length) { pair = [a, b]; break; } }
+        if (!pair) break; this.lastMerge = this.t; this.merge(pair[0], pair[1], n > 0); n++;
+      }
+      if (!n) return false;
+      BD.sfx.ability("solve"); this.ring(W / 2, H / 2, 420, "#4fd0ff"); this.shake = 10; if (this.hooks.toast) this.hooks.toast(n + " merges solved", "info"); return true;
+    }
     abDecay() { if (!this.orbs.length) return false; this.state = "decay"; BD.sfx.ability("decay"); if (this.hooks.toast) this.hooks.toast("Tap an orb to crumble it", "info"); return true; }
     abAbsorb() { this.vortex = 1.5; this.abilityKind = "vortex"; this.abilityTime = 1.5; BD.sfx.ability("void"); this.orbs.forEach(o => { o.frictionAir = 0.04; }); }
 

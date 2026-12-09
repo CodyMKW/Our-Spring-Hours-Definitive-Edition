@@ -8,7 +8,7 @@ A three-part, choice-driven visual novel that runs in any modern browser — no 
 
 24 endings (5 / 5 / 7, plus 3 in the first bonus story and 4 in the second). Everything you chose in one part shapes the next.
 4. **The Hundredth Petal** *(Bonus Story, Definitive Edition only)* — unlocks once you've finished all three parts. One spring after Last Light, the gang bets they can catch 100 falling petals in a day. It uses your full Part III state: who survived, what happened to Light and Shigaraki, who you're closest to, your lanterns and wishes. Play it from the title screen (★ Bonus Story) or from the Part III ending screen.
-5. **Hostile Takeover** *(Bonus Story II, web + 3DS only)* — unlocks with the first bonus. A wealthy man named Mr Tim buys the whole Spring District; the whole gang (plus Lady Nagant and Big Bird) storms his tower to stop him, his hooded minion the Hollow and the AI boss MIDAS he secretly obeys. 4 endings, 2 stats (`edge`, `heart`). Friends lost in Part III return as "Echoes".
+5. **Hostile Takeover** *(Bonus Story II, web + 3DS only)* — unlocks with the first bonus. A wealthy man named Mr Tim buys the whole Spring District; the whole gang (plus Lady Nagant and Big Bird) storms his tower to stop him, his hooded minion the Hollow and the AI boss CORTEX-9 he secretly obeys. 4 endings, 2 stats (`edge`, `heart`). Friends lost in Part III return as "Echoes".
 
 ## Play
 
@@ -136,7 +136,7 @@ Each VN character is a playable piece with a unique ability, charged by merging 
 | Lady Nagant | Sniper Shot — tap an orb to remove it for bonus points | Finish Bonus II + grow a Lantern |
 | Mr Tim | Hostile Takeover — buy out the smallest orb, grow the biggest | Finish Bonus II + score 8,000 |
 | The Hollow | Echo — next drop is doubled | Get the Friendly Takeover ending + grow a Moon |
-| MIDAS | Golden Touch — next 5 merges score x3 (sees next 3) | Finish Bonus II + 5-chain combo |
+| CORTEX-9 | Optimal Solution — merges every matching pair at once, chaining (sees next 4, charges 60% faster) | Get the Friendly Takeover ending + score 15,000 |
 
 (The five Bonus II characters are in the web and 3DS versions only; the DS and GBA ports keep the original nine.)
 
