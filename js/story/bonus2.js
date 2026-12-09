@@ -362,7 +362,7 @@
     bg("penthouse"), music("festival"), weather(null),
     chapter("Bonus II", "Performance Review"),
     stage("mrtim"),
-    n("The penthouse is gold, glass, and quiet. Eighty floors of city lie behind a window that takes up an entire wall. A single desk, enormous and spotless. A single chair. A single man, standing, with his hands clasped behind his back like a host welcoming royalty."),
+    n("The penthouse is warm, quiet, and far too comfortable. A fire crackles in a stone hearth; eighty floors of city glow behind a wall of windows. It looks like a home. It looks like the home of somebody who never has to leave it. A single man stands in it, hands clasped behind his back like a host welcoming royalty."),
     say("mrtim", "Welcome! Welcome, welcome. The famous Cody. And the *friends.* And… is that a *bird?*"),
     say("bigbird", "Hello, Mr Tim! I'm Big Bird. Thank you for having us. I'd like to ask you something."),
     say("mrtim", "Of course! Anything. Name it."),

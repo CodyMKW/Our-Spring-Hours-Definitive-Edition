@@ -53,7 +53,6 @@ js/story/part3.js     Part III story + endings
 js/story/bonus.js     Bonus story (Part IV) + its 3 endings
 js/story/bonus2.js    Bonus Story II "Hostile Takeover" (Part V, web + 3DS only) + its 4 endings
 tools/playtest_bonus2.js   random playthroughs of Bonus II (node, needs playwright)
-tools/make_corp_backgrounds.py   regenerates its 4 backgrounds
 js/story/endings.js   shared ending resolver helper
 js/card.js            VN_CARD: draws the collectible keepsake card PNG (ending screen → "Keepsake card")
 js/engine.js          Game: interpreter, typewriter, sprites, rollback, autosave
