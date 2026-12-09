@@ -58,6 +58,10 @@
       else if (kind === "void") { tone(110, 1.2, "sawtooth", 0.12, 0, 440); tone(165, 1.2, "sine", 0.1, 0, 660); }
       else if (kind === "decay") { noise(0.4, 0.2, 2000, 200); tone(300, 0.4, "sawtooth", 0.08, 0, 70); }
       else if (kind === "ledger") { [0, 7, 12].forEach((s, i) => tone(hz(72 + s), 0.45, "triangle", 0.13, i * 0.09)); }
+      else if (kind === "snipe") { noise(0.12, 0.35, 3000, 300); tone(900, 0.25, "square", 0.07, 0, 120); }
+      else if (kind === "deal") { [0, 7, 12, 16].forEach((s, i) => tone(hz(60 + s), 0.3, "square", 0.08, i * 0.05)); noise(0.1, 0.15, 4000, 1500, 0.2); }
+      else if (kind === "echo") { [0, 0, 0].forEach((s, i) => tone(hz(69), 0.5 - i * 0.12, "sine", 0.14 - i * 0.04, i * 0.18)); }
+      else if (kind === "count") { [0, 2, 4, 5, 7].forEach((s, i) => tone(hz(65 + s), 0.18, "triangle", 0.14, i * 0.1)); }
       else if (kind === "shake") { for (let i = 0; i < 5; i++) { noise(0.08, 0.2, 500 + i * 60, 200, i * 0.07); tone(120 + i * 20, 0.1, "square", 0.05, i * 0.07); } }
       else { [0, 4, 7, 11, 14].forEach((s, i) => tone(hz(67 + s), 0.5, "sine", 0.16, i * 0.06)); }   // rally
     },

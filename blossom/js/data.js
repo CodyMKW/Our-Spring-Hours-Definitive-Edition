@@ -42,6 +42,7 @@ window.BD = window.BD || {};
   const P2 = ["end_inheritance", "end_ashfalldawn", "end_staticledger", "end_embers", "end_longdark"];
   const P3 = ["end_dawnunity", "end_redemption", "end_shadowalliance", "end_costlyvictory", "end_pyrrhic", "end_isolation", "end_quietlife"];
   const P4 = ["ending_hundredth", "ending_almost", "ending_quiet_spring"];
+  const P5 = ["ending_takeover", "ending_restructure", "ending_severance", "ending_acquired"];
   const finished = (list) => () => { const e = BD.vnEndings(); return list.some(id => e[id]); };
 
   BD.CHARS = [
@@ -124,6 +125,56 @@ window.BD = window.BD || {};
       unlocks: [
         { text: "Finish the Bonus Story, The Hundredth Petal", kind: "vn", check: finished(P4) },
         { text: "Grow a Cherry Tree in one game", kind: "game", check: (s) => s.maxTier >= 10 },
+      ],
+    },
+    {
+      id: "bigbird", name: "Big Bird", color: "#f2c230", img: "../assets/characters/bigbird.webp", bg: "courtyard_day",
+      tag: "Can you count to five with me?",
+      ability: { name: "Count to Five", icon: "5", desc: "Your next five drops are all the same tier as the piece in your hand." },
+      quips: { start: ["Hello, friend! Shall we count?", "One, two... let's go!"], merge: ["Oh, nice one!", "They fit!"], big: ["Look how big it got!"], combo: ["That's a lot of counting!"], ability: ["One... two... three..."], over: ["That's okay. We can try again, friend."] },
+      unlocks: [
+        { text: "Finish Bonus Story II, Hostile Takeover", kind: "vn", check: finished(P5) },
+        { text: "Score 4,000 in a single game", kind: "game", check: (s) => s.best >= 4000 },
+      ],
+    },
+    {
+      id: "nagant", name: "Lady Nagant", color: "#8a63c9", img: "../assets/characters/nagant.webp", bg: "rooftop_night",
+      tag: "One shot. No wasted motion.",
+      ability: { name: "Sniper Shot", icon: "⌖", desc: "Tap any orb to take it out cleanly for bonus points. Neighbors stay untouched." },
+      quips: { start: ["Let's not waste time.", "Steady. Breathe."], merge: ["Clean.", "On target."], big: ["Good shot."], combo: ["Precisely."], ability: ["Hold still..."], over: ["...A miss. Reload."] },
+      unlocks: [
+        { text: "Finish Bonus Story II, Hostile Takeover", kind: "vn", check: finished(P5) },
+        { text: "Grow a Lantern in one game", kind: "game", check: (s) => s.maxTier >= 7 },
+      ],
+    },
+    {
+      id: "mrtim", name: "Mr Tim", color: "#d1a73c", img: "../assets/characters/mrtim.webp", bg: "penthouse",
+      tag: "Everything is for sale",
+      ability: { name: "Hostile Takeover", icon: "$", desc: "Buys out your smallest orb. Your biggest orb below Cherry Tree grows one tier." },
+      quips: { start: ["Let's talk numbers.", "Everyone has a price."], merge: ["Profitable.", "Excellent returns."], big: ["A very healthy quarter."], combo: ["Synergy!"], ability: ["Consider yourself acquired."], over: ["Hmph. Market correction."] },
+      unlocks: [
+        { text: "Finish Bonus Story II, Hostile Takeover", kind: "vn", check: finished(P5) },
+        { text: "Score 8,000 in a single game", kind: "game", check: (s) => s.best >= 8000 },
+      ],
+    },
+    {
+      id: "minion", name: "The Hollow", color: "#8a8a98", img: "../assets/characters/minion.webp", bg: "corp_lobby",
+      tag: "Quiet. Patient. Not quite gone.",
+      ability: { name: "Echo", icon: "◐", desc: "Your next drop leaves an echo: a second orb of the same tier lands beside it." },
+      quips: { start: ["...Again.", "Quietly."], merge: ["...Yes.", "Mm."], big: ["...Remember this one."], combo: ["...Echoes."], ability: ["Once more."], over: ["It fades. It always does."] },
+      unlocks: [
+        { text: "Reach the true ending of Bonus Story II, Friendly Takeover", kind: "vn", check: finished(["ending_takeover"]) },
+        { text: "Grow a Moon in one game", kind: "game", check: (s) => s.maxTier >= 9 },
+      ],
+    },
+    {
+      id: "aiboss", name: "MIDAS", color: "#4fd0ff", img: "../assets/characters/aiboss.webp", bg: "server_core",
+      tag: "Everything optimised",
+      ability: { name: "Golden Touch", icon: "✦", desc: "Your next five merges score triple. Passive: you can see the next three pieces." },
+      quips: { start: ["Calculating optimal drop.", "Parameters accepted."], merge: ["Efficient.", "Logged."], big: ["Exceeds projections."], combo: ["Chain detected."], ability: ["Applying multiplier."], over: ["Error. Recalculating."] },
+      unlocks: [
+        { text: "Finish Bonus Story II, Hostile Takeover", kind: "vn", check: finished(P5) },
+        { text: "Land a 5-chain combo", kind: "game", check: (s) => s.bestCombo >= 5 },
       ],
     },
   ];

@@ -68,7 +68,7 @@
       this.score = 0; this.combo = 0; this.lastMerge = -99; this.merges = 0;
       this.maxTier = 0; this.bestCombo = 0; this.chainMax = 0;
       this.meter = 40; this.shake = 0; this.warn = 0; this.overTimer = 0;
-      this.abilityTime = 0; this.abilityKind = null; this.shelf = null; this.punch = null; this.vortex = 0; this.zero = 0;
+      this.abilityTime = 0; this.abilityKind = null; this.shelf = null; this.punch = null; this.vortex = 0; this.zero = 0; this.countLeft = 0; this.echo = false; this.golden = 0; this.snipe = false;
       this.t = 0; this.dropReady = 0; this.pending = null; this.decreeFrom = null;
       this.queue = []; for (let i = 0; i < 6; i++) this.queue.push(this.randTier());
       this.held = this.queue.shift(); this.queue.push(this.randTier());
@@ -84,7 +84,7 @@
       for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return i + 1; }
       return 1;
     }
-    get previewCount() { return this.char.id === "light" ? 4 : 1; }
+    get previewCount() { return this.char.id === "light" ? 4 : this.char.id === "aiboss" ? 3 : 1; }
 
     /* ------------------------------------------------------------ orbs */
     makeOrb(tier, x, y, vx, vy, pop) {
@@ -103,8 +103,13 @@
       const tier = this.held, r = T[tier - 1].r;
       const x = clamp(this.pointerX, r + 3, W - r - 3);
       this.makeOrb(tier, x, -46, 0, 1.5, 0.35);
+      if (this.echo) { // The Hollow: a second orb lands beside it
+        this.echo = false; const ex = clamp(x + (x < W / 2 ? 1 : -1) * (r * 2.15), r + 3, W - r - 3);
+        this.makeOrb(tier, ex, -46 - r * 0.2, 0, 1.5, 0.35); this.ring(ex, 20, r * 1.6, "#b9b9c9"); this.burst(ex, 10, ["#b9b9c9", "#8a8a98", "#fff"], 10, 120);
+      }
       BD.sfx.drop();
-      this.held = this.queue.shift(); this.queue.push(this.randTier());
+      if (this.countLeft > 0) { this.countLeft--; if (this.hooks.toast) this.hooks.toast(this.countLeft ? this.countLeft + " more..." : "That's five!", "info"); }
+      else { this.held = this.queue.shift(); this.queue.push(this.randTier()); }
       this.dropReady = this.t + 0.5; this.heldAnim = 0;
       this.combo = 0;
     }
@@ -132,7 +137,8 @@
       this.killOrb(a); this.killOrb(b);
       this.combo = (this.t - this.lastMerge < 1.15) ? this.combo + 1 : 1;
       this.lastMerge = this.t; this.bestCombo = Math.max(this.bestCombo, this.combo); this.merges++;
-      const mult = 1 + 0.25 * (this.combo - 1);
+      let mult = 1 + 0.25 * (this.combo - 1);
+      if (this.golden > 0) { mult *= 3; this.golden--; this.ring(mx, my, 150, "#ffd25a"); this.burst(mx, my, ["#ffd25a", "#fff1b8"], 10, 180); }
       if (tier >= T.length) {
         const gain = Math.round(BD.FULL_BLOOM * mult); this.addScore(gain, mx, my, "#ffd1e3", 30);
         this.burst(mx, my, ["#ffe6ef", "#ff9fc0", "#ffd25a", "#fff"], 70, 360); this.ring(mx, my, 260, "#ffd1e3"); this.shake = 14; this.meter = Math.min(100, this.meter + 35);
@@ -171,9 +177,9 @@
     useAbility() {
       if (!this.abilityReady) return false;
       const id = this.char.id;
-      const ok = ({ cody: () => this.abRally(), uraraka: () => this.abZero(), joseph: () => this.abShake(), falcon: () => this.abPunch(), cementoss: () => this.abShelf(), maki: () => this.abFire(), light: () => this.abDecree(), shigaraki: () => this.abDecay(), allforone: () => this.abAbsorb() })[id]();
+      const ok = ({ cody: () => this.abRally(), uraraka: () => this.abZero(), joseph: () => this.abShake(), falcon: () => this.abPunch(), cementoss: () => this.abShelf(), maki: () => this.abFire(), light: () => this.abDecree(), shigaraki: () => this.abDecay(), allforone: () => this.abAbsorb(), bigbird: () => this.abCount(), nagant: () => this.abSnipe(), mrtim: () => this.abTakeover(), minion: () => this.abEcho(), aiboss: () => this.abGolden() })[id]();
       if (ok === false) { if (this.hooks.toast) this.hooks.toast("Nothing to use that on yet!"); return false; }
-      if (id !== "light" && id !== "shigaraki") this.meter = 0;
+      if (id !== "light" && id !== "shigaraki" && id !== "nagant") this.meter = 0;
       this.say("ability"); return true;
     }
     abRally() {
@@ -209,6 +215,20 @@
     abDecree() { this.decreeFrom = this.state; this.state = "decree"; BD.sfx.ability("ledger"); if (this.hooks.decree) this.hooks.decree(true); return true; }
     decree(tier) { if (this.state !== "decree") return; this.held = clamp(tier, 1, 5); this.heldAnim = 0; this.meter = 0; this.state = "play"; BD.sfx.ability("ledger"); this.ring(this.pointerX, -46, 120, "#e3c98c"); if (this.hooks.decree) this.hooks.decree(false); }
     cancelDecree() { if (this.state === "decree") { this.state = "play"; if (this.hooks.decree) this.hooks.decree(false); } }
+    abCount() { this.countLeft = 4; this.heldAnim = 0; BD.sfx.ability("count"); this.ring(this.pointerX, -46, 150, "#f2c230"); if (this.hooks.toast) this.hooks.toast("Five of the same, coming up!", "info"); }
+    abSnipe() { if (!this.orbs.length) return false; this.state = "decay"; this.snipe = true; BD.sfx.ability("snipe"); if (this.hooks.toast) this.hooks.toast("Tap an orb to take the shot", "info"); return true; }
+    abTakeover() {
+      let big = null, small = null;
+      for (const o of this.orbs) { const t = o.orb.tier; if (t < 1) continue; if (t < T.length && (!big || t > big.orb.tier)) big = o; if (!small || t < small.orb.tier) small = o; }
+      if (!big || !small || big === small) return false;
+      BD.sfx.ability("deal"); const p = big.position, nt = big.orb.tier + 1;
+      this.ring(small.position.x, small.position.y, 90, "#d1a73c"); this.burst(small.position.x, small.position.y, ["#ffe58f", "#d1a73c", "#fff"], 14, 200);
+      this.killOrb(small); this.killOrb(big);
+      this.makeOrb(nt, clamp(p.x, T[nt - 1].r + 2, W - T[nt - 1].r - 2), Math.min(p.y, FLOOR - T[nt - 1].r - 1), 0, 0, 0.6);
+      this.maxTier = Math.max(this.maxTier, nt); this.addScore(T[nt - 1].pts, p.x, p.y, "#ffe58f", 20); this.ring(p.x, p.y, T[nt - 1].r * 2.4, "#ffe58f"); this.shake = 6; return true;
+    }
+    abEcho() { this.echo = true; BD.sfx.ability("echo"); this.ring(this.pointerX, -46, 130, "#b9b9c9"); if (this.hooks.toast) this.hooks.toast("Your next drop will echo", "info"); }
+    abGolden() { this.golden = 5; BD.sfx.ability("ledger"); this.ring(W / 2, H / 2, 300, "#ffd25a"); this.burst(W / 2, H / 2, ["#ffd25a", "#fff1b8"], 30, 260); if (this.hooks.toast) this.hooks.toast("Next 5 merges score x3", "info"); }
     abDecay() { if (!this.orbs.length) return false; this.state = "decay"; BD.sfx.ability("decay"); if (this.hooks.toast) this.hooks.toast("Tap an orb to crumble it", "info"); return true; }
     abAbsorb() { this.vortex = 1.5; this.abilityKind = "vortex"; this.abilityTime = 1.5; BD.sfx.ability("void"); this.orbs.forEach(o => { o.frictionAir = 0.04; }); }
 
@@ -216,6 +236,11 @@
       if (this.state !== "decay") return false;
       const hit = Query.point(this.orbs, { x: lx, y: ly })[0]; if (!hit) return false;
       const p = hit.position, t = hit.orb.tier;
+      if (this.snipe) {
+        this.snipe = false; this.addScore(Math.max(2, Math.round((t ? T[t - 1].pts : 6) * 1.5)), p.x, p.y, "#c9a6ff", 18);
+        this.burst(p.x, p.y, ["#c9a6ff", "#8a63c9", "#fff"], 14 + t * 2, 220); this.ring(p.x, p.y, hit.orb.r * 2.2, "#c9a6ff"); BD.sfx.ability("snipe");
+        this.killOrb(hit); this.shake = 4; this.meter = 0; this.state = "play"; return true;
+      }
       this.burst(p.x, p.y, ["#b9d4e6", "#8fb7cf", "#566b78", "#fff"], 20 + t * 2, 240); this.ring(p.x, p.y, hit.orb.r * 2.6, "#8fb7cf"); BD.sfx.ability("decay");
       const nb = this.orbs.filter(o => o !== hit && Math.hypot(o.position.x - p.x, o.position.y - p.y) < hit.orb.r + o.orb.r + 14);
       this.killOrb(hit);

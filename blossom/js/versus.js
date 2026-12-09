@@ -29,7 +29,7 @@
   const T = BD.TIERS;
   const Settings = () => { try { return window.VN_CORE.Settings; } catch (e) { return null; } };
   const FACE = { cody: 1, joseph: 1, falcon: 1 };
-  const MUSIC = { cody: "spring", uraraka: "spring", joseph: "festival", falcon: "festival", cementoss: "hope", maki: "festival", light: "night", shigaraki: "tense", allforone: "tense" };
+  const MUSIC = { cody: "spring", uraraka: "spring", joseph: "festival", falcon: "festival", cementoss: "hope", maki: "festival", light: "night", shigaraki: "tense", allforone: "tense", bigbird: "spring", nagant: "tense", mrtim: "festival", minion: "night", aiboss: "tense" };
 
   const MATCH_SECONDS = 150, COUNTDOWN_MS = 3300, SNAP_MS = 100, STONE_DELAY_MS = 2600, DEAD_AIR_MS = 9000, MAX_PENDING = 12;
 

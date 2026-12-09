@@ -428,6 +428,11 @@
     maki: "Former Company 8 Fire Soldier, running generators alone.",
     shigaraki: "Loud enough to notice. Not the one to worry about. Allegedly.",
     allforone: "The name behind the name. Power finds the cracks in everything.",
+    bigbird: "Eight feet of sunshine from a street that's about to be demolished. Counts everything, trusts everyone, and asks the billionaire nicely.",
+    nagant: "Retired hero, former contractor, deadly shot. Her name is on forty of Mr Tim's contracts and she wants every one crossed out.",
+    mrtim: "Founder of Goldmere. Believes he runs the world's friendliest corporation. Actually reads his speeches off whatever MIDAS tells him.",
+    minion: "The hooded figure no one has seen the face of. Says very little, and still remembers what the flower is for.",
+    aiboss: "Goldmere's AI Boss. Calm, polite, and convinced that every wish is a rounding error waiting to be optimised.",
   };
 
   function openGallery(o) {

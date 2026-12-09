@@ -133,6 +133,13 @@ Each VN character is a playable piece with a unique ability, charged by merging 
 | Light | Decree (see next 4, pick) | Finish Part III + grow a Moon |
 | Shigaraki | Decay | Spare Shigaraki in Part II + 4-chain combo |
 | All For One | Absorb | Finish the Bonus story + grow a Cherry Tree |
+| Big Bird | Count to Five — next 5 drops are the same tier | Finish Bonus II + score 4,000 |
+| Lady Nagant | Sniper Shot — tap an orb to remove it for bonus points | Finish Bonus II + grow a Lantern |
+| Mr Tim | Hostile Takeover — buy out the smallest orb, grow the biggest | Finish Bonus II + score 8,000 |
+| The Hollow | Echo — next drop is doubled | Get the Friendly Takeover ending + grow a Moon |
+| MIDAS | Golden Touch — next 5 merges score x3 (sees next 3) | Finish Bonus II + 5-chain combo |
+
+(The five Bonus II characters are in the web and 3DS versions only; the DS and GBA ports keep the original nine.)
 
 **Controls:** mouse/touch to aim and release; `←/→` or `A/D` move, `Space/↓/Enter` drop, `Q/E/↑/W` ability, `Esc/P` pause, `R` restart, `1–5` in the Decree picker.
 

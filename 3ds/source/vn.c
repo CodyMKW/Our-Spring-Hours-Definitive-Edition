@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const struct { const char *id; int h; } SPR[] = { {"cody",60},{"joseph",56},{"falcon",58},{"cementoss",56},{"uraraka",62},{"light",82},{"maki",84},{"shigaraki",70},{"allforone",68} };
+static const struct { const char *id; int h; } SPR[] = { {"cody",60},{"joseph",56},{"falcon",58},{"cementoss",56},{"uraraka",62},{"light",82},{"maki",84},{"shigaraki",70},{"allforone",68},{"bigbird",86},{"nagant",62},{"mrtim",76},{"minion",60},{"aiboss",46} };
 static int spr_h(const char *id) { for (unsigned i = 0; i < sizeof SPR / sizeof *SPR; i++) if (!strcmp(SPR[i].id, id)) return SPR[i].h; return 60; }
 
 #define MAXOPT 8

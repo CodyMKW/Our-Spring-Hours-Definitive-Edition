@@ -14,7 +14,7 @@
   let game = null, screen = "menu", lastT = 0, shownScore = 0, lastQuip = 0, bubbleTimer = 0, toastCool = 0, lastToast = "";
   const keys = new Set();
 
-  const MUSIC = { cody: "spring", uraraka: "spring", joseph: "festival", falcon: "festival", cementoss: "hope", maki: "festival", light: "night", shigaraki: "tense", allforone: "tense" };
+  const MUSIC = { cody: "spring", uraraka: "spring", joseph: "festival", falcon: "festival", cementoss: "hope", maki: "festival", light: "night", shigaraki: "tense", allforone: "tense", bigbird: "spring", nagant: "tense", mrtim: "festival", minion: "night", aiboss: "tense" };
 
   /* ------------------------------------------------------------ backdrop + ambient petals */
   let bdFlip = false, bdCurrent = "";
