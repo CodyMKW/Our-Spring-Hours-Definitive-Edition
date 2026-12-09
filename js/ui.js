@@ -32,9 +32,9 @@
   }
   const btn = (label, onclick, cls, extra) => h("button", Object.assign({ type: "button", class: cls || "btn", onclick }, extra || {}), label);
 
-  const PART_NAMES = { 1: "Our Spring Hours", 2: "Ashfall", 3: "Last Light", 4: "The Hundredth Petal" };
-  const ROMAN = ["", "I", "II", "III", "IV"];
-  const partTag = (p) => p === 4 ? "Bonus" : "Part " + ROMAN[p];
+  const PART_NAMES = { 1: "Our Spring Hours", 2: "Ashfall", 3: "Last Light", 4: "The Hundredth Petal", 5: "Hostile Takeover" };
+  const ROMAN = ["", "I", "II", "III", "IV", "V"];
+  const partTag = (p) => p === 4 ? "Bonus" : p === 5 ? "Bonus II" : "Part " + ROMAN[p];
   const bonusUnlocked = () => [1, 2, 3].every(p => Object.keys(Global.d.endings).some(id => V.endingsDef[id] && V.endingsDef[id].part === p));
   const fmtDate = (t) => { const d = new Date(t); return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); };
 
@@ -99,6 +99,9 @@
       bonusUnlocked()
         ? h("button", { type: "button", class: "btn big bonus", onclick: () => { A.init(); confirmBonus(); } }, h("span", {}, "\u2605 Bonus Story"), h("small", {}, "The Hundredth Petal"))
         : h("button", { type: "button", class: "btn big bonus locked", disabled: true, title: "Finish all three parts to unlock" }, h("span", {}, "\u2605 Bonus Story"), h("small", {}, "Finish all three parts to unlock")),
+      bonusUnlocked()
+        ? h("button", { type: "button", class: "btn big bonus bonus2", onclick: () => { A.init(); confirmBonus2(); } }, h("span", {}, "\u2605 Bonus Story II"), h("small", {}, "Hostile Takeover"))
+        : null,
       h("button", { type: "button", class: "btn big blossom", onclick: () => { location.href = location.protocol === "file:" ? "blossom/index.html" : "blossom/"; } }, h("span", {}, "\u273F Blossom Drop"), h("small", {}, "A merge-and-drop minigame")),
       h("div", { class: "menu-row" },
         btn("Memories", () => openGallery({ from: "title" }), "btn"),
@@ -112,6 +115,11 @@
   function confirmBonus() {
     if (!Global.d.carry[3]) { openModal("Bonus Story", h("p", {}, "Finish Part III on this device to play the Bonus Story with your own history."), { back: null }); return; }
     G().newGame(4, "carry");
+  }
+
+  function confirmBonus2() {
+    if (!Global.d.carry[3]) { openModal("Bonus Story II", h("p", {}, "Finish Part III on this device to play Bonus Story II with your own history."), { back: null }); return; }
+    G().newGame(5, "carry");
   }
 
   function confirmNew() {
@@ -288,7 +296,7 @@
   function openCards(o) {
     o = o || {};
     const msg = h("p", { class: "muted small" }, "");
-    const rows = [1, 2, 3, 4].map(p => {
+    const rows = [1, 2, 3, 4, 5].map(p => {
       const c = Global.d.carry[p], id = c && c.hist && c.hist["p" + p], def = id && V.endingsDef[id];
       return h("div", { class: "slot-row", style: "display:flex;align-items:center;gap:12px;justify-content:space-between;padding:8px 0" },
         h("div", {}, h("div", {}, h("strong", {}, `${partTag(p)} — ${PN[p]}`)), h("div", { class: "muted small" }, def ? `Last finished: ${def.title}` : "Not finished on this device yet")),
@@ -433,7 +441,7 @@
       if (which === "endings") {
         const t = endingTotals();
         pane.append(h("p", { class: "muted" }, `${t.got} of ${t.total} endings found.`));
-        [1, 2, 3, 4].forEach(p => {
+        [1, 2, 3, 4, 5].forEach(p => {
           pane.append(h("h3", {}, `${partTag(p)} — ${PART_NAMES[p]}`));
           Object.values(V.endingsDef).filter(e => e.part === p).forEach(e => {
             const got = !!Global.d.endings[e.id];
@@ -510,7 +518,8 @@
       actions.append(btn("Save carry file", () => download(`our-spring-hours-part${def.part}-${def.id}.json`, { osh: "definitive", nextPart: def.part + 1, state: carryOver(clone(S), def.part + 1), final: { stats: clone(S.stats), aloof: S.aloof, flags: clone(S.flags), dead: clone(S.dead || {}) }, ending: { id: def.id, title: def.title, part: def.part } }), "btn small"));
     } else {
       if (def.part === 3 && bonusUnlocked()) actions.append(btn("\u2605 Play the Bonus Story \u2192", () => { G().newGame(4, "carry"); }, "btn big primary"));
-      actions.append(btn("Credits", () => openCredits({ onClose: null }), "btn big" + (def.part === 3 && bonusUnlocked() ? "" : " primary")));
+      if (def.part === 4) actions.append(btn("\u2605 Play Bonus Story II \u2192", () => { G().newGame(5, "carry"); }, "btn big primary"));
+      actions.append(btn("Credits", () => openCredits({ onClose: null }), "btn big" + ((def.part === 3 && bonusUnlocked()) || def.part === 4 ? "" : " primary")));
     }
     actions.append(btn("\u2726 Keepsake card", () => window.VN_CARD.open(def, clone(S)), "btn small"));
     actions.append(btn("Try a different choice", () => G().undoEnding(), "btn small"),

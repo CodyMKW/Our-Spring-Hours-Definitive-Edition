@@ -1,6 +1,6 @@
 # Our Spring Hours — Nintendo 3DS homebrew (`.3dsx`)
 
-The whole visual novel (Parts I–III + the bonus chapter *The Hundredth Petal*) and single-player **Blossom Drop**, in one
+The whole visual novel (Parts I–III + the bonus chapters *The Hundredth Petal* and *Hostile Takeover*) and single-player **Blossom Drop**, in one
 `OurSpringHours.3dsx`. Versus mode, keepsake cards and the picture gallery stay web-only for now.
 
 > **Status:** playable end to end on a real Old 3DS (story, saves, Blossom Drop and audio all confirmed working). Also exercised on a desktop test build.

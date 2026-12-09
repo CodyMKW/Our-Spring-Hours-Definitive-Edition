@@ -274,9 +274,10 @@ static int ending_screen(void) {
         else { plat_text(16, 14, 16, RGB(255, 200, 220), 0, "Where everyone ended up"); for (int i = 0; i < V.e_ncast; i++) ui_text_box(16, 40 + i * 24, 290, 13, RGB(255, 245, 250), V.e_cast[i], 1); }
         if (fmodf(t0, 0.9f) < 0.55f) plat_text(300, 212, 16, RGB(255, 190, 210), T_RIGHT, "A / tap");
     }
-    const char *items[4]; int act[4], n = 0; char nx[80];
+    const char *items[5]; int act[5], n = 0; char nx[80];
     if (!strcmp(V.e_next, "part")) { snprintf(nx, 80, "Continue to Part %d", V.e_part + 1); items[n] = nx; act[n++] = 1; }
     else if (!strcmp(V.e_next, "bonus")) { items[n] = "Continue: The Hundredth Petal"; act[n++] = 2; }
+    else if (!strcmp(V.e_next, "bonus2")) { items[n] = "Continue: Hostile Takeover"; act[n++] = 5; items[n] = "Roll credits"; act[n++] = 3; }
     else { items[n] = "Roll credits"; act[n++] = 3; }
     items[n] = "Undo my last choice"; act[n++] = 4;
     items[n] = "Back to title"; act[n++] = 0;
@@ -354,6 +355,7 @@ void vn_play(void) {
             int a = ending_screen(); if (g_quit) break;
             if (a == 1) { js_run("Rt.ending('next')"); vn_events(); }
             else if (a == 2) { js_run("Rt.ending('bonus')"); vn_events(); }
+            else if (a == 5) { js_run("Rt.ending('bonus2')"); vn_events(); }
             else if (a == 3) { credits_play(); js_run("Rt.toTitle()"); return; }
             else if (a == 4) { js_run("Rt.ending('undo')"); vn_events(); }
             else { js_run("Rt.toTitle()"); return; }

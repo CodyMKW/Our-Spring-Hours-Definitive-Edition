@@ -43,7 +43,7 @@
   "use strict";
   const { Global, Saves, newState, clone, carryOver, presetState, PRESETS } = window.VN_CORE;
   const D = window.VN_DATA, V = window.VN;
-  const PART_NAMES = { 1: "Our Spring Hours", 2: "Ashfall", 3: "Last Light", 4: "The Hundredth Petal" };
+  const PART_NAMES = { 1: "Our Spring Hours", 2: "Ashfall", 3: "Last Light", 4: "The Hundredth Petal", 5: "Hostile Takeover" };
 
   let S = null, hist = [], log = [], curSnap = null, ev = [], curOpts = null, linesSinceSave = 0, linesSinceFlush = 0;
   const mode = { playing: false, ending: false, choosing: false, waiting: false, card: false };
@@ -162,7 +162,7 @@
         case "card": {
           S.idx++;
           if (ins.bg) { S.scene.bg = ins.bg; Global.unlockBg(ins.bg); emit({ t: "bg", name: ins.bg, fast: false }); }
-          const c = { t: "card", part: ins.part || 0, eyebrow: ins.part ? (ins.eyebrow || ("Part " + ["", "I", "II", "III", "IV"][ins.part])) : "", title: ins.title || "", sub: ins.sub || "", hold: ins.hold || 0, lines: (ins.lines || []).map(l => plain(resolveText(l))) };
+          const c = { t: "card", part: ins.part || 0, eyebrow: ins.part ? (ins.eyebrow || ("Part " + ["", "I", "II", "III", "IV", "V"][ins.part])) : "", title: ins.title || "", sub: ins.sub || "", hold: ins.hold || 0, lines: (ins.lines || []).map(l => plain(resolveText(l))) };
           mode.card = true; emit(c); return;
         }
         case "shake": S.idx++; emit({ t: "shake", strength: ins.strength || 1 }); emit({ t: "sfx", name: "hit" }); continue;
@@ -204,7 +204,7 @@
       t: "ending", id, title: def.title, kind: def.kind, part: def.part, partName: PART_NAMES[def.part], hint: def.hint || "", fresh, got: t.got, total: t.total,
       lines: def.lines.map(l => (typeof l === "function" ? l(S) : l)).filter(Boolean).map(plain), cast,
       bg: def.bg, music: def.music, weather: def.weather || null,
-      next: def.part < 3 ? "part" : (def.part === 3 && bonusUnlocked() ? "bonus" : "credits"),
+      next: def.part < 3 ? "part" : (def.part === 3 && bonusUnlocked() ? "bonus" : def.part === 4 ? "bonus2" : "credits"),
     });
     Saves.clear("auto");
   }
@@ -240,7 +240,7 @@
     },
     newGame(part, preset) {
       let st;
-      if (preset === "carry") { const c = Global.d.carry[part - 1]; st = c ? carryOver(clone(c), part) : newState(part); }
+      if (preset === "carry") { const c = part === 5 ? (Global.d.carry[4] || Global.d.carry[3]) : Global.d.carry[part - 1]; st = c ? carryOver(clone(c), part) : newState(part); }
       else if (preset) st = presetState(part, preset);
       else st = newState(part);
       st.label = "p" + part + "_start";
@@ -295,6 +295,7 @@
       const part = S.part;
       if (kind === "next") { startFromState(carryOver(clone(S), part + 1)); S.label = "p" + (part + 1) + "_start"; return true; }
       if (kind === "bonus") { Rt.newGame(4, "carry"); return true; }
+      if (kind === "bonus2") { Rt.newGame(5, "carry"); return true; }
       if (kind === "undo") {
         const prev = hist.pop(); if (!prev) return false;
         mode.ending = false; S = clone(prev.snap); log.length = Math.max(0, prev.logLen); curOpts = null; sceneEv(); run(); return true;

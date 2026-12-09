@@ -68,7 +68,7 @@ void title_loop(void) {
         const char *it[10]; int act[10], n = 0; char cont[200], prog[80];
         if (hasLatest) { snprintf(cont, 200, "Continue  -  Part %s, %s", h[1], h[2]); it[n] = cont; act[n++] = 0; }
         it[n] = "New Game"; act[n++] = 1; it[n] = "Chapter Select"; act[n++] = 2; it[n] = "Load Game"; act[n++] = 3;
-        if (bonus) { it[n] = "Bonus: The Hundredth Petal"; act[n++] = 4; }
+        if (bonus) { it[n] = "Bonus: The Hundredth Petal"; act[n++] = 4; it[n] = "Bonus II: Hostile Takeover"; act[n++] = 9; }
         it[n] = "Blossom Drop"; act[n++] = 5; it[n] = "Memories"; act[n++] = 6; it[n] = "Options"; act[n++] = 7; it[n] = "Credits"; act[n++] = 8;
         snprintf(prog, 80, "Endings found: %s / %s", h[5], h[6]);
         static char slotbuf[16]; snprintf(slotbuf, 16, "%s", h[0]);
@@ -83,6 +83,7 @@ void title_loop(void) {
             case 3: { js_run("1"); /* reuse the in-game loader through a tiny helper below */
                 extern int load_menu_start(void); if (load_menu_start()) vn_play(); } break;
             case 4: start_game("Rt.newGame(4,'carry')"); break;
+            case 9: start_game("Rt.newGame(5,'carry')"); break;
             case 5: blossom_play(); break;
             case 6: gallery_play(); break;
             case 7: vn_options(); break;

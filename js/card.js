@@ -17,7 +17,7 @@
     neutral: { name: "BRONZE",      a: "#f0c9a0", b: "#b97a45", c: "#53301a" },
     bad:     { name: "ASHEN",       a: "#bdb7b5", b: "#6b6462", c: "#262222" },
   };
-  const PART = { 1: ["PART I", "Our Spring Hours"], 2: ["PART II", "Ashfall"], 3: ["PART III", "Last Light"], 4: ["BONUS", "The Hundredth Petal"] };
+  const PART = { 1: ["PART I", "Our Spring Hours"], 2: ["PART II", "Ashfall"], 3: ["PART III", "Last Light"], 4: ["BONUS", "The Hundredth Petal"], 5: ["BONUS II", "Hostile Takeover"] };
   const STATS = [["ura", "Uraraka", "#ff6f8f", 1], ["fri", "Friendship", "#5b93c7", 1], ["fal", "Falcon", "#7fa25c", 1],
                  ["maki", "Maki", "#d0642f", 2], ["light", "Light", "#c9a56a", 2]];
   const imgCache = {};

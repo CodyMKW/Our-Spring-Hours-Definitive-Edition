@@ -108,7 +108,7 @@
       aloof: 0,
       flags: {},
       dead: {},
-      hist: { p1: null, p2: null, p3: null, p4: null }, // ending id reached in each part
+      hist: { p1: null, p2: null, p3: null, p4: null, p5: null }, // ending id reached in each part
       scene: { bg: null, music: null, weather: null, stage: [] },
       lines: 0,
     };
@@ -125,7 +125,7 @@
     });
     s.hist = clone(prev.hist);
     s.flags = clone(prev.flags || {});   // every flag is a story callback; keep them all
-    if (nextPart === 4) { s.dead = clone(prev.dead || {}); s.aloof = prev.aloof || 0; }
+    if (nextPart >= 4) { s.dead = clone(prev.dead || {}); s.aloof = prev.aloof || 0; }
     return s;
   }
 

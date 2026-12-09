@@ -359,7 +359,7 @@
     els.cardInner.innerHTML = "";
     els.card.className = "on" + (ins.part ? " part" : "");
     if (ins.part) {
-      const e = document.createElement("div"); e.className = "cp-eyebrow"; e.textContent = ins.eyebrow || ("Part " + ["", "I", "II", "III"][ins.part]);
+      const e = document.createElement("div"); e.className = "cp-eyebrow"; e.textContent = ins.eyebrow || ("Part " + ["", "I", "II", "III", "IV", "V"][ins.part]);
       const t = document.createElement("h1"); t.className = "cp-title"; t.textContent = ins.title || "";
       const s = document.createElement("div"); s.className = "cp-sub"; s.textContent = ins.sub || "";
       els.cardInner.append(e, t, s);
@@ -601,8 +601,8 @@
   function newGame(part, preset) {
     let st;
     if (preset === "carry") {
-      const prevPart = part - 1;
-      const c = Global.d.carry[prevPart];
+      // Bonus II continues from Bonus I if it was finished, otherwise from your Part III state.
+      const c = part === 5 ? (Global.d.carry[4] || Global.d.carry[3]) : Global.d.carry[part - 1];
       st = c ? carryOver(clone(c), part) : newState(part);
     } else if (preset) st = presetState(part, preset);
     else st = newState(part);

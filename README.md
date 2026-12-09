@@ -6,8 +6,9 @@ A three-part, choice-driven visual novel that runs in any modern browser — no 
 2. **Ashfall** — two years later, in a broken world. Your Part I relationships carry over.
 3. **Last Light** — the final stand. Real stakes: people can be lost.
 
-20 endings (5 / 5 / 7, plus 3 in the bonus story). Everything you chose in one part shapes the next.
+24 endings (5 / 5 / 7, plus 3 in the first bonus story and 4 in the second). Everything you chose in one part shapes the next.
 4. **The Hundredth Petal** *(Bonus Story, Definitive Edition only)* — unlocks once you've finished all three parts. One spring after Last Light, the gang bets they can catch 100 falling petals in a day. It uses your full Part III state: who survived, what happened to Light and Shigaraki, who you're closest to, your lanterns and wishes. Play it from the title screen (★ Bonus Story) or from the Part III ending screen.
+5. **Hostile Takeover** *(Bonus Story II, web + 3DS only)* — unlocks with the first bonus. A wealthy man named Mr Tim buys the whole Spring District; the whole gang (plus Lady Nagant and Big Bird) storms his tower to stop him, his hooded minion the Hollow and the AI boss MIDAS he secretly obeys. 4 endings, 2 stats (`edge`, `heart`). Friends lost in Part III return as "Echoes".
 
 ## Play
 
@@ -50,6 +51,9 @@ js/story/part1.js     Part I story + endings
 js/story/part2.js     Part II story + endings
 js/story/part3.js     Part III story + endings
 js/story/bonus.js     Bonus story (Part IV) + its 3 endings
+js/story/bonus2.js    Bonus Story II "Hostile Takeover" (Part V, web + 3DS only) + its 4 endings
+tools/playtest_bonus2.js   random playthroughs of Bonus II (node, needs playwright)
+tools/make_corp_backgrounds.py   regenerates its 4 backgrounds
 js/story/endings.js   shared ending resolver helper
 js/card.js            VN_CARD: draws the collectible keepsake card PNG (ending screen → "Keepsake card")
 js/engine.js          Game: interpreter, typewriter, sprites, rollback, autosave

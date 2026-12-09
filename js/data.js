@@ -19,6 +19,12 @@ window.VN_DATA = (function () {
     maki:      { name: "Maki Oze",         color: "#d0642f", img: "assets/characters/maki.webp",      h: 84 },
     shigaraki: { name: "Tomura Shigaraki", color: "#8fb7cf", img: "assets/characters/shigaraki.webp", h: 70 },
     allforone: { name: "All For One",      color: "#b3363b", img: "assets/characters/allforone.webp", h: 68 },
+    // Bonus Story II ("Hostile Takeover")
+    bigbird:   { name: "Big Bird",         color: "#f2c230", img: "assets/characters/bigbird.webp",   h: 86 },
+    nagant:    { name: "Lady Nagant",      color: "#8a63c9", img: "assets/characters/nagant.webp",    h: 62 },
+    mrtim:     { name: "Mr Tim",           color: "#d1a73c", img: "assets/characters/mrtim.webp",     h: 76 },
+    minion:    { name: "The Hollow",       color: "#8a8a98", img: "assets/characters/minion.webp",    h: 60 },
+    aiboss:    { name: "MIDAS",            color: "#4fd0ff", img: "assets/characters/aiboss.webp",    h: 46 },
   };
 
   // `name` is shown in the Memories gallery. Backgrounds unlock when first seen.
@@ -50,6 +56,10 @@ window.VN_DATA = (function () {
     courtyard_lanterns: { file: "courtyard_lanterns.jpg", name: "Courtyard — Lanterns" },
     rooftop_dawn:       { file: "rooftop_dawn.jpg",       name: "Rooftop — Dawn" },
     night_sky:          { file: "night_sky.jpg",          name: "Starlight" },
+    corp_plaza:         { file: "corp_plaza.jpg",         name: "Goldmere Tower" },
+    corp_lobby:         { file: "corp_lobby.jpg",         name: "Goldmere Lobby" },
+    server_core:        { file: "server_core.jpg",        name: "The Archive" },
+    penthouse:          { file: "penthouse.jpg",          name: "The Penthouse" },
   };
 
   const BG_DIR = "assets/backgrounds/";
@@ -57,5 +67,5 @@ window.VN_DATA = (function () {
   /* Music moods used by the procedural score (js/audio.js). */
   const MOODS = ["spring", "night", "festival", "tense", "ruin", "sorrow", "hope", "battle", "quiet"];
 
-  return { CHARACTERS, BACKGROUNDS, BG_DIR, MOODS, VERSION: "1.3.0" };
+  return { CHARACTERS, BACKGROUNDS, BG_DIR, MOODS, VERSION: "1.4.0" };
 })();
