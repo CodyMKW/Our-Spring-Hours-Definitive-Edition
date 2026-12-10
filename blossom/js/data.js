@@ -33,6 +33,7 @@ window.BD = window.BD || {};
   ];
   BD.MAX_TIER = BD.TIERS.length;       // tiers are 1-based in game logic
   BD.JUNK_R = 26;                      // multiplayer "stone" orbs (tier 0, never merge)
+  BD.JUNK_LONG = 75;                   // CORTEX-9's stones last this long (seconds)
   BD.JUNK_LIFE = 12;                   // seconds before a stone crumbles away
   BD.FULL_BLOOM = 120;                 // points for merging two Cherry Trees
   BD.SPAWN_WEIGHTS = [34, 28, 20, 12, 6];   // tiers 1..5 can be dropped
@@ -170,7 +171,7 @@ window.BD = window.BD || {};
     {
       id: "aiboss", name: "CORTEX-9", color: "#4fd0ff", img: "../assets/characters/aiboss.webp", bg: "server_core",
       tag: "Every outcome, pre-calculated",
-      ability: { name: "Optimal Solution", icon: "∞", desc: "Solves the jar: every matching pair merges at once, chaining until no pairs are left. Passive: sees the next four pieces and charges 60% faster." },
+      ability: { name: "Optimal Solution", icon: "∞", desc: "Solves the jar: every matching pair merges at once, chaining until no pairs are left. The cost: a pile of long-lasting stones drops in. Passive: sees the next four pieces and charges 60% faster." },
       quips: { start: ["Calculating optimal drop.", "Parameters accepted."], merge: ["Efficient.", "Logged."], big: ["Exceeds projections."], combo: ["Chain detected."], ability: ["Solving."], over: ["Error. Recalculating."] },
       unlocks: [
         { text: "Reach the true ending of Bonus Story II, Friendly Takeover", kind: "vn", check: finished(["ending_takeover"]) },

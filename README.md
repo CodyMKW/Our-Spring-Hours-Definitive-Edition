@@ -136,7 +136,7 @@ Each VN character is a playable piece with a unique ability, charged by merging 
 | Lady Nagant | Sniper Shot — tap an orb to remove it for bonus points | Finish Bonus II + grow a Lantern |
 | Mr Tim | Hostile Takeover — buy out the smallest orb, grow the biggest | Finish Bonus II + score 8,000 |
 | The Hollow | Echo — next drop is doubled | Get the Friendly Takeover ending + grow a Moon |
-| CORTEX-9 | Optimal Solution — merges every matching pair at once, chaining (sees next 4, charges 60% faster) | Get the Friendly Takeover ending + score 15,000 |
+| CORTEX-9 | Optimal Solution — merges every matching pair at once, chaining; the cost is a pile of long-lasting (75 s) stones dropped in (sees next 4, charges 60% faster) | Get the Friendly Takeover ending + score 15,000 |
 
 (The five Bonus II characters are in the web and 3DS versions only; the DS and GBA ports keep the original nine.)
 

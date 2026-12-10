@@ -68,7 +68,7 @@
       this.score = 0; this.combo = 0; this.lastMerge = -99; this.merges = 0;
       this.maxTier = 0; this.bestCombo = 0; this.chainMax = 0;
       this.meter = 40; this.shake = 0; this.warn = 0; this.overTimer = 0;
-      this.abilityTime = 0; this.abilityKind = null; this.shelf = null; this.punch = null; this.vortex = 0; this.zero = 0; this.countLeft = 0; this.echo = false; this.golden = 0; this.snipe = false;
+      this.abilityTime = 0; this.abilityKind = null; this.shelf = null; this.punch = null; this.vortex = 0; this.zero = 0; this.countLeft = 0; this.longJunk = 0; this.echo = false; this.golden = 0; this.snipe = false;
       this.t = 0; this.dropReady = 0; this.pending = null; this.decreeFrom = null;
       this.queue = []; for (let i = 0; i < 6; i++) this.queue.push(this.randTier());
       this.held = this.queue.shift(); this.queue.push(this.randTier());
@@ -90,7 +90,7 @@
     makeOrb(tier, x, y, vx, vy, pop) {
       const r = tier === 0 ? BD.JUNK_R : T[tier - 1].r;
       const b = Bodies.circle(x, y, r, { restitution: 0.1, friction: 0.12, frictionStatic: 0.5, frictionAir: 0.006, density: 0.0014, slop: 0.04, label: "orb" });
-      b.orb = { id: ++this.uid, tier, r, born: this.t, pop: pop || 0, overT: 0, dead: false, spin: 0, junk: tier === 0 };
+      b.orb = { id: ++this.uid, tier, r, born: this.t, pop: pop || 0, overT: 0, dead: false, spin: 0, junk: tier === 0, life: BD.JUNK_LIFE };
       Body.setVelocity(b, { x: vx || 0, y: vy || 0 });
       Composite.add(this.engine.world, b); this.orbs.push(b);
       return b;
@@ -117,7 +117,7 @@
 
     /* ------------------------------------------------------------ multiplayer helpers */
     addJunk(n) { for (let i = 0; i < n; i++) this.junkQ.push(this.t + i * 0.22); }
-    spawnJunk() { const x = rand(BD.JUNK_R + 8, W - BD.JUNK_R - 8); this.makeOrb(0, x, -40, rand(-1.2, 1.2), 2, 0.3); BD.sfx.thud(5); this.shake = Math.max(this.shake, 4); }
+    spawnJunk(long) { const x = rand(BD.JUNK_R + 8, W - BD.JUNK_R - 8); const b = this.makeOrb(0, x, -40, rand(-1.2, 1.2), 2, 0.3); if (long && b && b.orb) b.orb.life = BD.JUNK_LONG; BD.sfx.thud(5); this.shake = Math.max(this.shake, 4); }
     /** compact picture of the jar for the opponent: [[id, tier, x, y, angle], ...] */
     snapshot() { return this.orbs.map(o => [o.orb.id, o.orb.tier, Math.round(o.position.x * 10) / 10, Math.round(o.position.y * 10) / 10, Math.round(o.angle * 100) / 100]); }
 
@@ -236,7 +236,9 @@
         if (!pair) break; this.lastMerge = this.t; this.merge(pair[0], pair[1], n > 0); n++;
       }
       if (!n) return false;
-      BD.sfx.ability("solve"); this.ring(W / 2, H / 2, 420, "#4fd0ff"); this.shake = 10; if (this.hooks.toast) this.hooks.toast(n + " merges solved", "info"); return true;
+      BD.sfx.ability("solve"); this.ring(W / 2, H / 2, 420, "#4fd0ff"); this.shake = 10;
+      const k = Math.min(9, 4 + (n >> 1)); for (let i = 0; i < k; i++) this.junkQ.push(this.t + 0.7 + i * 0.28); this.longJunk += k;   // the cost: long-lived stones
+      if (this.hooks.toast) this.hooks.toast(n + " merges solved. " + k + " stones incoming!", "info"); return true;
     }
     abDecay() { if (!this.orbs.length) return false; this.state = "decay"; BD.sfx.ability("decay"); if (this.hooks.toast) this.hooks.toast("Tap an orb to crumble it", "info"); return true; }
     abAbsorb() { this.vortex = 1.5; this.abilityKind = "vortex"; this.abilityTime = 1.5; BD.sfx.ability("void"); this.orbs.forEach(o => { o.frictionAir = 0.04; }); }
@@ -263,14 +265,14 @@
       dt = Math.min(dt, 0.05); this.accum += dt;
       while (this.accum >= 1 / 60) {
         this.accum -= 1 / 60; this.t += 1 / 60;
-        if (this.junkQ.length && this.state !== "over" && this.junkQ[0] <= this.t) { this.junkQ.shift(); this.spawnJunk(); }
+        if (this.junkQ.length && this.state !== "over" && this.junkQ[0] <= this.t) { this.junkQ.shift(); this.spawnJunk(this.longJunk > 0 && (this.longJunk--, true)); }
         if (this.state !== "over") this.stepAbilities(1 / 60);
         Engine.update(this.engine, 1000 / 60);
         if (this.state !== "over") { this.process(); this.checkDanger(1 / 60); }
         if (this.state === "over") this.pairs.length = 0;
       }
       this.heldAnim = Math.min(1, this.heldAnim + dt * 4);
-      for (const o of this.orbs.slice()) { if (o.orb.junk && this.t - o.orb.born > BD.JUNK_LIFE) { this.burst(o.position.x, o.position.y, ["#d8ccd6", "#b8aab6", "#fff"], 9, 150); this.killOrb(o); } }
+      for (const o of this.orbs.slice()) { if (o.orb.junk && this.t - o.orb.born > (o.orb.life || BD.JUNK_LIFE)) { this.burst(o.position.x, o.position.y, ["#d8ccd6", "#b8aab6", "#fff"], 9, 150); this.killOrb(o); } }
       for (const o of this.orbs) { if (o.orb.pop > 0) o.orb.pop = Math.max(0, o.orb.pop - dt * 3.2); }
       this.tickFx(dt);
     }
@@ -391,7 +393,7 @@
         // soft contact shadow
         c.fillStyle = "rgba(60,25,40,.16)"; c.beginPath(); c.arc(p.x + 2, p.y + 4, r * sc, 0, TAU); c.fill();
         const spr = o.orb.tier ? BD.art.orb(o.orb.tier, r * 2 * px * 1.0) : BD.art.stone(r * 2 * px);
-        const left = o.orb.junk ? BD.JUNK_LIFE - (this.t - o.orb.born) : 99;
+        const left = o.orb.junk ? (o.orb.life || BD.JUNK_LIFE) - (this.t - o.orb.born) : 99;
         c.save(); c.translate(p.x, p.y); c.rotate(o.angle); if (left < 2) c.globalAlpha = 0.45 + 0.4 * Math.sin(left * 14); c.drawImage(spr, -r * sc, -r * sc, r * 2 * sc, r * 2 * sc);
         if (o.orb.overT > 0.25) { c.globalAlpha = Math.min(0.5, o.orb.overT * 0.3); c.fillStyle = "#ff3b4f"; c.beginPath(); c.arc(0, 0, r * sc, 0, TAU); c.fill(); }
         c.restore();

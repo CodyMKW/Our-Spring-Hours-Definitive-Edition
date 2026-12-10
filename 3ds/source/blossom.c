@@ -51,7 +51,7 @@ static const Ch CH[NCH] = {
     { "nagant", "Lady Nagant", "One shot. No wasted motion.", "Sniper Shot", "Tap any orb to take it out cleanly for bonus points. Neighbors stay untouched.", "Let's not waste time.", "Good shot.", "...A miss. Reload.", RGB(138, 99, 201), "P5", NK_TIER, 7, "Finish Bonus Story II and grow a Lantern", "rooftop_night" },
     { "mrtim", "Mr Tim", "Everything is for sale", "Hostile Takeover", "Buys out your smallest orb. Your biggest orb below Cherry Tree grows one tier.", "Let's talk numbers.", "A very healthy quarter.", "Hmph. Market correction.", RGB(209, 167, 60), "P5", NK_BEST, 8000, "Finish Bonus Story II and score 8,000", "penthouse" },
     { "minion", "The Hollow", "Quiet. Patient. Not quite gone.", "Echo", "Your next drop leaves an echo: a second orb of the same tier lands beside it.", "...Again.", "...Remember this one.", "It fades. It always does.", RGB(138, 138, 152), "TRUE5", NK_TIER, 9, "Reach the Friendly Takeover ending and grow a Moon", "corp_lobby" },
-    { "aiboss", "CORTEX-9", "Every outcome, pre-calculated", "Optimal Solution", "Solves the jar: every matching pair merges at once, chaining until none are left. Passive: sees the next four, charges 60% faster.", "Calculating optimal drop.", "Exceeds projections.", "Error. Recalculating.", RGB(79, 208, 255), "TRUE5", NK_BEST, 15000, "Reach the Friendly Takeover ending and score 15,000", "server_core" },
+    { "aiboss", "CORTEX-9", "Every outcome, pre-calculated", "Optimal Solution", "Solves the jar: every matching pair merges at once, chaining until none are left. Cost: long-lasting stones fill the jar. Passive: sees the next four, charges 60% faster.", "Calculating optimal drop.", "Exceeds projections.", "Error. Recalculating.", RGB(79, 208, 255), "TRUE5", NK_BEST, 15000, "Reach the Friendly Takeover ending and score 15,000", "server_core" },
 };
 static const char *LISTS[5][8] = {
     { "ending_romance", "ending_friends", "ending_falcon", "ending_true", "ending_lonely", NULL },
@@ -96,7 +96,7 @@ static bool unlocked(int c) {
 }
 
 /* ---- game state */
-typedef struct { float x, y, vx, vy, ang, r, born, over, pop; int tier; bool live; } Orb;
+typedef struct { float x, y, vx, vy, ang, r, born, over, pop, life; int tier; bool live; } Orb;   /* tier 0 = stone (never merges, crumbles after `life` seconds) */
 typedef struct { float x, y, vx, vy, life, max, size; uint32_t col; } Part;
 typedef struct { float x, y, life; int n; uint32_t col; char t[12]; } Pop;
 typedef struct { float x, y, r0, r1, life; uint32_t col; } Ring;
@@ -106,7 +106,7 @@ static struct {
     Orb o[MAXO]; Part p[200]; int np; Pop pop[10]; Ring rg[8];
     int ch, state; float t, accum, pointer, dropReady, shake, warn, meter;
     int held, queue[6]; int score, combo, bestCombo, maxTier, merges; float lastMerge;
-    int countLeft, golden; bool echo, snipe;
+    int countLeft, golden, stones, longStones; float stoneT; bool echo, snipe;
     float zero, vortex, abilT; bool shelf; float shelfLife; bool punch; float px, py; 
     char quip[100]; float quipT; float overAt; float air;
 } G;
@@ -124,7 +124,7 @@ static void add_score(int n, float x, float y, uint32_t c) {
     G.score += n; for (int i = 0; i < 10; i++) if (G.pop[i].life <= 0) { G.pop[i].x = x; G.pop[i].y = y - 10; G.pop[i].life = 1.0f; G.pop[i].col = c; snprintf(G.pop[i].t, 12, "+%d", n); break; }
 }
 static Orb *make_orb(int tier, float x, float y, float vx, float vy, float pop) {
-    for (int i = 0; i < MAXO; i++) if (!G.o[i].live) { Orb *o = &G.o[i]; memset(o, 0, sizeof *o); o->live = true; o->tier = tier; o->r = T[tier - 1].r; o->x = x; o->y = y; o->vx = vx; o->vy = vy; o->born = G.t; o->pop = pop; return o; }
+    for (int i = 0; i < MAXO; i++) if (!G.o[i].live) { Orb *o = &G.o[i]; memset(o, 0, sizeof *o); o->live = true; o->tier = tier; o->r = tier ? T[tier - 1].r : 26; o->life = 12; o->x = x; o->y = y; o->vx = vx; o->vy = vy; o->born = G.t; o->pop = pop; return o; }
     return NULL;
 }
 static void reset(int ch) {
@@ -210,7 +210,7 @@ static void physics(float dt) {
 static void process_merges(void) {
     bool used[MAXO] = { false };
     for (int k = 0; k < npairs; k++) {
-        Orb *A = &G.o[pi_[k]], *B = &G.o[pj_[k]]; if (!A->live || !B->live || A->tier != B->tier || used[pi_[k]] || used[pj_[k]]) continue;
+        Orb *A = &G.o[pi_[k]], *B = &G.o[pj_[k]]; if (!A->live || !B->live || !A->tier || A->tier != B->tier || used[pi_[k]] || used[pj_[k]]) continue;
         float dx = B->x - A->x, dy = B->y - A->y, rs_ = A->r + B->r + 1.0f;
         if (dx * dx + dy * dy <= rs_ * rs_) { used[pi_[k]] = used[pj_[k]] = true; merge(A, B); }
     }
@@ -226,13 +226,13 @@ static void check_danger(float dt) {
 
 /* ---- abilities */
 static bool ability_ready(void) { return G.meter >= 100 && G.state == S_PLAY; }
-static void flame(Orb *o) { add_score((T[o->tier - 1].pts + 1) / 2, o->x, o->y, RGB(255, 176, 103)); burst(o->x, o->y, RGB(255, 138, 61), 12 + o->tier * 2, 260); kill(o); }
+static void flame(Orb *o) { if (!o->tier) { burst(o->x, o->y, RGB(184, 170, 182), 8, 150); kill(o); return; } add_score((T[o->tier - 1].pts + 1) / 2, o->x, o->y, RGB(255, 176, 103)); burst(o->x, o->y, RGB(255, 138, 61), 12 + o->tier * 2, 260); kill(o); }
 static bool use_ability(void) {
     if (!ability_ready()) return false;
     const char *id = CH[G.ch].id;
     if (!strcmp(id, "cody")) {
         Orb *ba = NULL, *bb = NULL; float bs = -1e9f;
-        for (int i = 0; i < MAXO; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (!a->live || !b->live || a->tier != b->tier) continue; float d = hypotf(a->x - b->x, a->y - b->y), sc = a->tier * 1000 - d; if (sc > bs) { bs = sc; ba = a; bb = b; } }
+        for (int i = 0; i < MAXO; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (!a->live || !b->live || !a->tier || a->tier != b->tier) continue; float d = hypotf(a->x - b->x, a->y - b->y), sc = a->tier * 1000 - d; if (sc > bs) { bs = sc; ba = a; bb = b; } }
         if (!ba) { say("Nothing to rally yet!"); return false; }
         ring(ba->x, ba->y, 120, RGB(201, 189, 245)); G.combo = 0; merge(ba, bb);
     } else if (!strcmp(id, "uraraka")) { G.zero = 3.4f; for (int i = 0; i < MAXO; i++) if (G.o[i].live) { G.o[i].vx = G.o[i].vx * 0.3f + rr(-84, 84); G.o[i].vy = -rr(36, 132); } ring(JW / 2, JH / 2, 420, RGB(255, 179, 203)); }
@@ -240,7 +240,7 @@ static bool use_ability(void) {
     else if (!strcmp(id, "falcon")) { G.punch = true; G.px = clampf(G.pointer, 40, JW - 40); G.py = -60; plat_sfx("fire"); }
     else if (!strcmp(id, "cementoss")) { G.shelf = true; G.shelfLife = 7.5f; G.shake = 8; burst(JW / 2, JH * 0.46f, RGB(201, 179, 154), 24, 220); }
     else if (!strcmp(id, "maki")) {
-        int low = 99; for (int i = 0; i < MAXO; i++) if (G.o[i].live && G.o[i].tier < low) low = G.o[i].tier; if (low == 99) { say("Nothing to burn yet!"); return false; }
+        int low = 99; for (int i = 0; i < MAXO; i++) if (G.o[i].live && G.o[i].tier > 0 && G.o[i].tier < low) low = G.o[i].tier; if (low == 99) { say("Nothing to burn yet!"); return false; }
         G.shake = 10; ring(JW / 2, JH / 2, 480, RGB(255, 138, 61)); for (int i = 0; i < MAXO; i++) if (G.o[i].live && G.o[i].tier == low) flame(&G.o[i]);
     } else if (!strcmp(id, "light")) { G.state = S_DECREE; return true; }
     else if (!strcmp(id, "shigaraki")) { bool any = false; for (int i = 0; i < MAXO; i++) any |= G.o[i].live; if (!any) { say("Nothing to crumble yet!"); return false; } G.state = S_DECAY; return true; }
@@ -249,7 +249,7 @@ static bool use_ability(void) {
     else if (!strcmp(id, "nagant")) { bool any = false; for (int i = 0; i < MAXO; i++) any |= G.o[i].live; if (!any) { say("Nothing to shoot yet!"); return false; } G.snipe = true; G.state = S_DECAY; return true; }
     else if (!strcmp(id, "mrtim")) {
         Orb *big = NULL, *small = NULL;
-        for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (!o->live) continue; if (o->tier < NT && (!big || o->tier > big->tier)) big = o; if (!small || o->tier < small->tier) small = o; }
+        for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (!o->live || !o->tier) continue; if (o->tier < NT && (!big || o->tier > big->tier)) big = o; if (!small || o->tier < small->tier) small = o; }
         if (!big || !small || big == small) { say("Nothing to buy out yet!"); return false; }
         ring(small->x, small->y, 90, RGB(209, 167, 60)); burst(small->x, small->y, RGB(255, 229, 143), 14, 200);
         float bx = big->x, by = big->y; int nt = big->tier + 1; kill(small); kill(big);
@@ -261,11 +261,12 @@ static bool use_ability(void) {
         int n = 0;
         for (int guard = 0; guard < 60; guard++) {
             Orb *pa = NULL, *pb = NULL;
-            for (int i = 0; i < MAXO && !pa; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (a->live && b->live && a->tier == b->tier && a->tier < NT) { pa = a; pb = b; break; } }
+            for (int i = 0; i < MAXO && !pa; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (a->live && b->live && a->tier == b->tier && a->tier > 0 && a->tier < NT) { pa = a; pb = b; break; } }
             if (!pa) break; G.lastMerge = G.t; merge(pa, pb); n++;
         }
         if (!n) { say("No pairs to solve yet!"); return false; }
-        ring(JW / 2, JH / 2, 420, RGB(79, 208, 255)); G.shake = 10; say("Solved.");
+        ring(JW / 2, JH / 2, 420, RGB(79, 208, 255)); G.shake = 10; say("Solved. Stones incoming!");
+        { int k = 4 + n / 2; if (k > 9) k = 9; G.stones += k; G.stoneT = G.t + 0.7f; G.longStones += k; }   /* the cost: long-lived stones */
     }
     G.meter = 0; return true;
 }
@@ -273,7 +274,7 @@ static void decay_at(float lx, float ly) {
     Orb *hit = NULL; for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (o->live && hypotf(o->x - lx, o->y - ly) <= o->r) hit = o; }
     if (!hit) return;
     if (G.snipe) {
-        G.snipe = false; add_score((T[hit->tier - 1].pts * 3 + 1) / 2 + 1, hit->x, hit->y, RGB(201, 166, 255)); burst(hit->x, hit->y, RGB(201, 166, 255), 14 + hit->tier * 2, 220);
+        G.snipe = false; add_score(((hit->tier ? T[hit->tier - 1].pts : 4) * 3 + 1) / 2 + 1, hit->x, hit->y, RGB(201, 166, 255)); burst(hit->x, hit->y, RGB(201, 166, 255), 14 + hit->tier * 2, 220);
         ring(hit->x, hit->y, hit->r * 2.2f, RGB(201, 166, 255)); kill(hit); G.shake = 4; G.meter = 0; G.state = S_PLAY; return;
     }
     float px = hit->x, py = hit->y, hr = hit->r; burst(px, py, RGB(143, 183, 207), 20, 240); ring(px, py, hr * 2.6f, RGB(143, 183, 207)); kill(hit);
@@ -281,6 +282,12 @@ static void decay_at(float lx, float ly) {
     G.shake = 6; G.meter = 0; G.state = S_PLAY;
 }
 static void step_abilities(float dt) {
+    if (G.stones > 0 && G.state != S_OVER && G.t >= G.stoneT) {
+        Orb *st = make_orb(0, rr(34, JW - 34), -40, rr(-70, 70), 120, 0.3f);
+        if (st) { if (G.longStones > 0) { G.longStones--; st->life = 75; } G.shake = fmaxf(G.shake, 4); plat_sfx("drop"); }
+        G.stones--; G.stoneT = G.t + 0.28f;
+    }
+    for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (o->live && !o->tier && G.t - o->born > o->life) { burst(o->x, o->y, RGB(184, 170, 182), 9, 150); kill(o); } }
     if (G.zero > 0) { G.zero -= dt; if (G.zero <= 0) ring(JW / 2, JH / 2, 300, RGB(255, 209, 227)); }
     if (G.vortex > 0) G.vortex -= dt;
     if (G.shelf) { G.shelfLife -= dt; if (G.shelfLife <= 0) { G.shelf = false; burst(JW / 2, JH * 0.46f, RGB(168, 149, 127), 30, 260); } }
@@ -317,6 +324,7 @@ static float sx(float x) { return JX + x * JS; }
 static float sy(float y) { return JY + y * JS; }
 static void draw_orb(float x, float y, float r, int tier, float ang, float pop) {
     float d = 2 * r * (1 + pop * 0.25f);
+    if (!tier) { r = d / 2; plat_circle(x, y + 2, r, RGBA(60, 25, 40, 70)); plat_circle(x, y, r, RGB(110, 100, 118)); plat_circle(x, y - r * 0.05f, r * 0.88f, RGB(170, 158, 170)); plat_circle(x - r * 0.28f, y - r * 0.3f, r * 0.26f, RGBA(255, 255, 255, 150)); return; }
     int px = d <= 36 ? 32 : d <= 72 ? 64 : 128; char nm[24]; snprintf(nm, 24, "orb%d_%d", px, tier);
     Img *im = img_get(nm);
     if (im) { float sc = d / px; plat_img_draw(im, x - d / 2, y - d / 2, sc, sc, ang * 0.35f, RGB(255, 255, 255)); return; }
