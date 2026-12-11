@@ -6,7 +6,7 @@ usage: python3 3ds/tools/build_theme.py [OUT_DIR] [--bgm music.mp3]       (defau
 Writes two zips (Anemone3DS / Theme Plaza layout: body_LZ.bin + preview.png + info.smdh):
   OurSpringHours-theme.zip       backgrounds + pink cursor/folder colours, no sound (the safe one)
   OurSpringHours-theme-sfx.zip   same + custom HOME sound effects (cursor, launch, folder, cancel, page flips, lid open)
-With --bgm, also writes -music and -music-sfx zips containing bgm.bcstm (music converted by build_bcstm.py; not committed to the repo).
+Music: 3ds/theme/bgm.bcstm (or --bgm track.mp3 / .bcstm) goes into OurSpringHours-theme.zip; the -sfx zip has the bell sound effects instead (the HOME menu stays silent if a theme has both).
 Textures: RGB565, 8x8 Morton-tiled, 512x256 buffers, picture at the top-left of the buffer, stored top-down.
 Sounds: mono PCM16 CWAV files in the body's audio section (max 0x2DC00 bytes).
 """
@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 bgm_src = sys.argv[sys.argv.index("--bgm") + 1] if "--bgm" in sys.argv else None
 args = [a for a in sys.argv[1:] if not a.startswith("--") and a != bgm_src]
+if bgm_src is None and os.path.exists(os.path.join(root, "3ds", "theme", "bgm.bcstm")): bgm_src = os.path.join(root, "3ds", "theme", "bgm.bcstm")   # the committed, known-working music
 out = args[0] if args else os.path.join(root, "3ds", "theme")
 os.makedirs(out, exist_ok=True)
 
@@ -229,9 +230,10 @@ bgm_file = None
 if bgm_src:   # background music: converted to a looping stereo DSP-ADPCM .bcstm (see build_bcstm.py)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_bcstm, tempfile, shutil
     bgm_file = os.path.join(tempfile.mkdtemp(), "bgm.bcstm"); (shutil.copy(bgm_src, bgm_file) if bgm_src.endswith(".bcstm") else build_bcstm.convert(bgm_src, bgm_file))
-    variants += [("-music", False, True), ("-music-sfx", True, True)]
+    # custom sound effects + custom music together = silent music on the HOME menu (tested), so they ship separately
+    variants = [("", False, True), ("-sfx", True, False)]
 for tag, sfx, music in variants:
-    b = build_body(sfx, music); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c)
+    b = build_body(sfx, music); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c, music)
 
 # ---------------------------------------------------------------- info.smdh
 def u16(s, n): b = s.encode("utf-16-le")[: n - 2]; return b + b"\0" * (n - len(b))
@@ -252,11 +254,11 @@ smdh += tiled_icon(icon, 24) + tiled_icon(icon, 48)
 assert len(smdh) == 0x36C0, hex(len(smdh))
 
 prev = top.crop((6, 0, 406, 240)); pb = io.BytesIO(); prev.save(pb, "PNG")
-for tag, (b, c) in bodies.items():
+for tag, (b, c, music) in bodies.items():
     zp = os.path.join(out, f"OurSpringHours-theme{tag}.zip")
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("body_LZ.bin", c); z.writestr("preview.png", pb.getvalue()); z.writestr("info.smdh", bytes(smdh))
-        if "music" in tag:
+        if music:
             z.write(bgm_file, "bgm.bcstm"); z.writestr("name.txt", "Our Spring Hours")
             ogg = os.path.join(os.path.dirname(bgm_file), "bgm.ogg")
             if not os.path.exists(ogg) and not subprocess.call(["ffmpeg", "-v", "error", "-y", "-i", bgm_file, "-t", "60", "-c:a", "libvorbis", "-q:a", "2", ogg]) == 0: ogg = None

@@ -143,9 +143,13 @@ Web saves are not shared with the 3DS (different device), but the file format is
 
 ## HOME-menu theme
 Two zips in `3ds/theme/` (Anemone3DS layout; copy to `/Themes/` on the SD card and install with Anemone3DS):
-- `OurSpringHours-theme.zip` - courtyard + logo top screen (gold frame, sparkles, petals), pink bottom screen, pink cursor and pink 3D folders. No sound.
-- `OurSpringHours-theme-sfx.zip` - the same plus custom HOME sound effects (soft bell tones for cursor, launch, folder, cancel, page flips, lid open).
-Textures are RGB565, 8x8-tiled, 512x256, top-down. Sounds are mono 22.05 kHz PCM16 CWAVs in the body's audio section. Regenerate both with `python3 3ds/tools/build_theme.py`.
+- `OurSpringHours-theme.zip` - courtyard + logo top screen (gold frame, sparkles, petals), pink bottom screen, pink cursor and pink 3D folders, plus looping HOME-menu music (hardware-verified).
+- `OurSpringHours-theme-sfx.zip` - the same look with custom bell sound effects instead of music. (A theme with both custom sounds *and* custom music plays no music on the HOME menu, so they ship separately.)
+
+Regenerate both with `python3 3ds/tools/build_theme.py`. Textures are RGB565, 8x8-tiled, 512x256, top-down; sounds are mono 22.05 kHz PCM16 CWAVs.
 
 ### Theme music
-`python3 3ds/tools/build_theme.py OUT --bgm track.mp3` converts a track (needs `ffmpeg` and a C compiler) with `tools/build_bcstm.py` into a looping stereo DSP-ADPCM `bgm.bcstm` (22.05 kHz; the rate drops automatically if the file would pass the 3 MB theme limit) and writes `OurSpringHours-theme-music.zip` (+ `-music-sfx`). The music zips are not committed (the track's licence is the track owner's); build them locally. `tools/dspadpcm.c` is the small ADPCM encoder.
+The music is `assets/music/relaxing-velariomusic.mp3` (royalty free, by velariomusic), converted to `3ds/theme/bgm.bcstm` (stereo DSP-ADPCM, 34.1 kHz, 82 s with a short fade, looping). `tools/build_bcstm.py` does the conversion (needs `ffmpeg` and a C compiler; `tools/dspadpcm.c` is the encoder). Hard-won format notes:
+- The HOME menu limit is 3,371,008 bytes. The stream-info "seek data size" field is the bytes per seek entry *per channel* (4), not the whole table: writing the table size hangs the HOME menu.
+- ADPCM info blocks are contiguous 0x2E bytes each. The conversion reused the predictor coefficients of a known-good theme (`--coefs-from some.bcstm`); `build_bcstm.py in.mp3 out.bcstm --rate 34100 --seconds 82 --coefs-from ref.bcstm` rebuilds a file with another track.
+- ffmpeg can parse these files for checking, but its decoder skips the +1024 rounding of the real DSP, so compare with that in mind.
