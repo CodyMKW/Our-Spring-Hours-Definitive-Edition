@@ -9,7 +9,9 @@ import os, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 BLK = 0x3800                       # samples per 0x2000-byte block (14 samples per 8-byte frame)
 
-def convert(src, dst, rate=22050, max_bytes=3300000, channels=2, seconds=0):
+COEFS = {}
+
+def convert(src, dst, rate=22050, max_bytes=3300000, channels=2, seconds=0, coef_from=None):
     tmp = tempfile.mkdtemp(); enc = os.path.join(tmp, "dspadpcm")
     subprocess.check_call(["cc", "-O2", "-o", enc, os.path.join(here, "dspadpcm.c")])
     while True:
@@ -17,7 +19,14 @@ def convert(src, dst, rate=22050, max_bytes=3300000, channels=2, seconds=0):
         for c in range(channels):
             raw = os.path.join(tmp, f"c{c}.s16")
             subprocess.check_call(["ffmpeg", "-v", "error", "-y", "-i", src, "-ar", str(rate)] + (["-t", str(seconds)] if seconds else []) + ["-af", ((f"pan=mono|c0=c{c}") if channels == 2 else "pan=mono|c0=0.5*c0+0.5*c1") + (f",afade=t=out:st={seconds-3}:d=3" if seconds else ""), "-f", "s16le", raw])
-            subprocess.check_call([enc, raw, raw + ".adpcm", raw + ".hist"], stdout=subprocess.DEVNULL)
+            cf = []
+            if coef_from:   # reuse the 16 predictor coefficients of a known-good .bcstm (same channel)
+                rb = open(coef_from, "rb").read(); at = rb.index(b"INFO") + 0x40 - 0x40
+                nc = rb[0x40 + 0x22]; ca = struct.unpack_from("<I", rb, 0x40 + 0x64 + 4 + 8 * 0 + 4)[0]
+                tab = 0x40 + 0x64 + 4 + 8 * c + 4; entry = 0x40 + 0x64 + struct.unpack_from("<I", rb, tab)[0]
+                ad = entry + struct.unpack_from("<I", rb, entry + 4)[0]; cpath = raw + ".coef"; open(cpath, "wb").write(rb[ad:ad + 32]); cf = [cpath]
+                COEFS[c] = rb[ad:ad + 32]
+            subprocess.check_call([enc, raw, raw + ".adpcm", raw + ".hist"] + cf, stdout=subprocess.DEVNULL)
             chans.append((open(raw + ".adpcm", "rb").read(), open(raw + ".hist", "rb").read(), os.path.getsize(raw) // 2))
         N = min(c[2] for c in chans); est = ((N + 13) // 14) * 8 * channels
         if est <= max_bytes or rate <= 11025: break
@@ -46,7 +55,7 @@ def convert(src, dst, rate=22050, max_bytes=3300000, channels=2, seconds=0):
     coefs = b"".join(struct.pack("<hh", *p) for p in C)
     def adpcm_info(c):
         ps = adp[c][0]
-        return coefs + struct.pack("<BBhh", ps, 0, 0, 0) + struct.pack("<BBhh", ps, 0, 0, 0) + b"\0\0"
+        return COEFS.get(c, coefs) + struct.pack("<BBhh", ps, 0, 0, 0) + struct.pack("<BBhh", ps, 0, 0, 0) + b"\0\0"
     # INFO block, laid out with a cursor so it works for 1 or 2 channels
     nch = len(chans); info = bytearray(0x200)
     def put(off, fmt, *v): struct.pack_into(fmt, info, off, *v)
@@ -85,5 +94,5 @@ if __name__ == "__main__":
     rate = int(sys.argv[sys.argv.index("--rate") + 1]) if "--rate" in sys.argv else 22050
     ch = 1 if "--mono" in sys.argv else 2
     mx = int(sys.argv[sys.argv.index("--max-bytes") + 1]) if "--max-bytes" in sys.argv else 3300000
-    a = [x for x in a if x not in (str(rate), str(mx))]
-    convert(a[0], a[1], rate, mx, ch, int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 0)
+    a = [x for x in a if x not in (str(rate), str(mx)) and not x.endswith("ref.bcstm") and not x.isdigit()]
+    convert(a[0], a[1], rate, mx, ch, int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 0, sys.argv[sys.argv.index("--coefs-from") + 1] if "--coefs-from" in sys.argv else None)

@@ -1,14 +1,15 @@
-/* DSP-ADPCM encoder (fixed predictor set). usage: dspadpcm in.s16 out.adpcm out.hist
+/* DSP-ADPCM encoder (fixed predictor set). usage: dspadpcm in.s16 out.adpcm out.hist [coefs.bin: 16 int16 predictor coefficients]
  * in.s16   raw mono signed 16-bit little-endian samples
  * out.adpcm 8-byte frames (14 samples each); out.hist = int16 pairs (yn1,yn2) at the start of every 0x3800-sample block */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-static const int C[8][2] = {{0,0},{2048,0},{2867,-1434},{3072,-1229},{3686,-1741},{1024,0},{2458,-819},{3277,-1024}};
+static int C[8][2] = {{0,0},{2048,0},{2867,-1434},{3072,-1229},{3686,-1741},{1024,0},{2458,-819},{3277,-1024}};
 int main(int argc, char **argv) {
     FILE *f = fopen(argv[1], "rb"); fseek(f, 0, SEEK_END); long n = ftell(f) / 2; fseek(f, 0, SEEK_SET);
     int16_t *x = calloc(n + 14, 2); fread(x, 2, n, f); fclose(f);
+    if (argc > 4) { FILE *cf = fopen(argv[4], "rb"); int16_t t[16]; if (cf && fread(t, 2, 16, cf) == 16) for (int i = 0; i < 8; i++) { C[i][0] = t[2 * i]; C[i][1] = t[2 * i + 1]; } if (cf) fclose(cf); }
     FILE *o = fopen(argv[2], "wb"), *hf = fopen(argv[3], "wb");
     int h1 = 0, h2 = 0; long frames = (n + 13) / 14;
     for (long fr = 0; fr < frames; fr++) {
