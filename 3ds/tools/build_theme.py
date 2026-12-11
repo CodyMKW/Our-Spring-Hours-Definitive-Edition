@@ -197,10 +197,10 @@ def sfx_section():
         make([(GS6, 0, .15, .8)], .15), make([(E6, 0, .15, .8)], .15), make([(B5, 0, .15, .8)], .15),
         make([(E5, 0, .8, .8), (GS5, .1, .8, .7), (B5, .2, .8, .7), (E6, .3, .8, .8), (GS6, .4, .6, .5), (B6, .5, .5, .5)], 1.0),
     ]
-    sec = bytearray(8)
+    sec = bytearray(struct.pack("<II", 2, 100))   # section header (as in working themes; zeros here silenced the HOME-menu music)
     for i, sm in enumerate(snd):
-        if i == 4: sec += bytes(44)
-        c = cwav(sm); sec += struct.pack("<I", len(c)) + struct.pack("<f", 1.0) + c
+        if i == 4: sec += struct.pack("<11I", 0, 100, 0, 100, 100, 0, 100, 100, 0, 0, 0)   # 44 bytes of extra data before the page-flip sounds, copied from a working theme
+        c = cwav(sm); sec += struct.pack("<II", len(c), 80) + c
     assert len(sec) <= 0x2DC00, len(sec)
     return bytes(sec)
 
@@ -230,8 +230,7 @@ bgm_file = None
 if bgm_src:   # background music: converted to a looping stereo DSP-ADPCM .bcstm (see build_bcstm.py)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_bcstm, tempfile, shutil
     bgm_file = os.path.join(tempfile.mkdtemp(), "bgm.bcstm"); (shutil.copy(bgm_src, bgm_file) if bgm_src.endswith(".bcstm") else build_bcstm.convert(bgm_src, bgm_file))
-    # custom sound effects + custom music together = silent music on the HOME menu (tested), so they ship separately
-    variants = [("", False, True), ("-sfx", True, False)]
+    variants = [("", True, True), ("-music-only", False, True), ("-sfx-only", True, False)]
 for tag, sfx, music in variants:
     b = build_body(sfx, music); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c, music)
 
