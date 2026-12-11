@@ -1,27 +1,19 @@
 #!/usr/bin/env python3
 """Builds a 3DS HOME-menu custom theme (Anemone3DS / Theme Plaza style .zip) for Our Spring Hours.
 
-usage: python3 3ds/tools/build_theme.py [OUT_DIR] [--variant A|B]    (default OUT_DIR = 3ds/theme)
+usage: python3 3ds/tools/build_theme.py [OUT_DIR]       (default OUT_DIR = 3ds/theme)
 
-Output (OUT_DIR/OurSpringHours-theme[-B].zip) contains the files Anemone3DS expects:
-  body_LZ.bin   LZ11-compressed theme body (see https://www.3dbrew.org/wiki/Home_Menu/Themes)
-  preview.png   400x240 preview of the top screen
-  info.smdh     name / author / 48x48 icon shown in the theme list
-Only the two screen backgrounds are customised (top = tex0 412x240 no-scroll, bottom = tex2 320x240 no-scroll);
-folders, cursor, buttons and sounds keep the default HOME menu look.
-
-Texture encoding: RGB565, 8x8 Morton-tiled, 512x256 buffer, rows stored bottom-up (PICA texture order).
-VARIANT A puts the picture in the top-left of the buffer (as seen upright), VARIANT B in the bottom-left.
-If the picture looks cut off / stretched / upside-down on the console, try the other variant.
+Writes two zips (Anemone3DS / Theme Plaza layout: body_LZ.bin + preview.png + info.smdh):
+  OurSpringHours-theme.zip       backgrounds + pink cursor/folder colours, no sound (the safe one)
+  OurSpringHours-theme-sfx.zip   same + custom HOME sound effects (cursor, launch, folder, cancel, page flips, lid open)
+Textures: RGB565, 8x8 Morton-tiled, 512x256 buffers, picture at the top-left of the buffer, stored top-down.
+Sounds: mono PCM16 CWAV files in the body's audio section (max 0x2DC00 bytes).
 """
 import os, struct, sys, zipfile, io, random, math
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
-variant = "B" if "--variant=B" in sys.argv or ("--variant" in sys.argv and sys.argv[sys.argv.index("--variant") + 1] == "B") else "A"
-if "--variant" in sys.argv:
-    args = [a for a in args if a not in ("A", "B")]
 out = args[0] if args else os.path.join(root, "3ds", "theme")
 os.makedirs(out, exist_ok=True)
 
@@ -34,24 +26,66 @@ def cover(im, w, h):
 bg = Image.open(os.path.join(root, "assets", "backgrounds", "courtyard_bloom.jpg")).convert("RGB")
 logo = Image.open(os.path.join(root, "assets", "logo.png")).convert("RGBA"); logo = logo.crop(logo.getbbox())
 
+def petal(im, x, y, r, rot, alpha, col=(255, 205, 222)):
+    """one cherry petal: rounded teardrop with a small notch, drawn on a supersampled layer, rotated"""
+    S = 4; w = int(r * 2 * S) + 8
+    L = Image.new("RGBA", (w, w), (0, 0, 0, 0)); d = ImageDraw.Draw(L); c = w / 2
+    d.ellipse((c - r * S, c - r * .62 * S, c + r * S * .9, c + r * .62 * S), fill=col + (alpha,))
+    d.ellipse((c + r * S * .72, c - r * .16 * S, c + r * S * 1.05, c + r * .16 * S), fill=(0, 0, 0, 0))
+    L = L.rotate(rot, resample=Image.BICUBIC).resize((w // S, w // S), Image.LANCZOS)
+    im.alpha_composite(L, (int(x - L.width / 2), int(y - L.height / 2)))
+
 def petals(im, n, seed, size=(4, 9)):
-    rnd = random.Random(seed); d = ImageDraw.Draw(im, "RGBA")
+    rnd = random.Random(seed)
     for _ in range(n):
-        x, y, r = rnd.uniform(0, im.width), rnd.uniform(0, im.height), rnd.uniform(*size)
-        d.ellipse((x - r, y - r * .6, x + r, y + r * .6), fill=(255, 205, 222, rnd.randint(110, 200)))
+        petal(im, rnd.uniform(0, im.width), rnd.uniform(0, im.height), rnd.uniform(*size), rnd.uniform(0, 360), rnd.randint(120, 215),
+              rnd.choice([(255, 205, 222), (255, 222, 232), (255, 182, 208)]))
 
-top = cover(bg, 412, 240).filter(ImageFilter.GaussianBlur(1.2)).convert("RGBA")
-top.alpha_composite(Image.new("RGBA", top.size, (30, 10, 40, 95)))
+def sparkle(im, x, y, r, a=230):
+    L = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(L)
+    d.polygon([(x, y - r), (x + r * .14, y - r * .14), (x + r, y), (x + r * .14, y + r * .14), (x, y + r), (x - r * .14, y + r * .14), (x - r, y), (x - r * .14, y - r * .14)], fill=(255, 250, 235, a))
+    im.alpha_composite(L.filter(ImageFilter.GaussianBlur(.6))); im.alpha_composite(L.filter(ImageFilter.GaussianBlur(3)).point(lambda v: v // 2))
+
+def vignette(im, strength=120):
+    w, h = im.size; m = Image.new("L", (w, h), 0); d = ImageDraw.Draw(m); d.ellipse((-w * .15, -h * .25, w * 1.15, h * 1.25), fill=255)
+    m = m.filter(ImageFilter.GaussianBlur(min(w, h) * .18)); dark = Image.new("RGBA", (w, h), (40, 12, 50, strength))
+    dark.putalpha(Image.eval(m, lambda v: int((255 - v) * strength / 255))); im.alpha_composite(dark)
+
+def gold_frame(im, inset=3):
+    d = ImageDraw.Draw(im, "RGBA"); w, h = im.size
+    d.rounded_rectangle((inset, inset, w - inset - 1, h - inset - 1), 9, outline=(236, 200, 120, 235), width=2)
+    d.rounded_rectangle((inset + 4, inset + 4, w - inset - 5, h - inset - 5), 6, outline=(255, 236, 190, 120), width=1)
+    for cx, cy in ((inset + 4, inset + 4), (w - inset - 5, inset + 4), (inset + 4, h - inset - 5), (w - inset - 5, h - inset - 5)):
+        d.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), fill=(236, 200, 120, 240))
+
+# ---- top screen: courtyard, soft pink glow behind the logo, vignette, falling petals, sparkles, gold frame
+top = cover(bg, 412, 240).filter(ImageFilter.GaussianBlur(1.6)).convert("RGBA")
+top = Image.alpha_composite(top, Image.new("RGBA", top.size, (36, 12, 46, 100))); vignette(top, 130)
 k = min(300 / logo.width, 214 / logo.height); lg = logo.resize((round(logo.width * k), round(logo.height * k)), Image.LANCZOS)
-top.alpha_composite(lg, ((412 - lg.width) // 2, (240 - lg.height) // 2 + 4)); petals(top, 26, 3)
-top = top.convert("RGB")
+pos = ((412 - lg.width) // 2, (240 - lg.height) // 2 + 4)
+glow = Image.new("RGBA", top.size, (0, 0, 0, 0)); gm = lg.getchannel("A").point(lambda v: v // 2); gl = Image.new("RGBA", lg.size, (255, 190, 215, 255)); gl.putalpha(gm)
+glow.alpha_composite(gl, pos); top.alpha_composite(glow.filter(ImageFilter.GaussianBlur(9)))
+top.alpha_composite(lg, pos)
+petals(top, 34, 3, (3, 9))
+for sx, sy, sr in ((58, 52, 9), (352, 44, 11), (84, 190, 7), (336, 176, 8), (205, 20, 6), (24, 120, 5), (392, 122, 6)): sparkle(top, sx, sy, sr)
+gold_frame(top); top = top.convert("RGB")
 
-bot = cover(bg, 320, 240).filter(ImageFilter.GaussianBlur(7)).convert("RGBA")
-bot.alpha_composite(Image.new("RGBA", bot.size, (255, 226, 236, 120)))      # soft pink wash so icons stay readable
-bot = ImageEnhance.Brightness(bot.convert("RGB")).enhance(0.98).convert("RGBA")
-ghost = logo.resize((round(logo.width * 0.3), round(logo.height * 0.3)), Image.LANCZOS)
-ghost.putalpha(ghost.getchannel("A").point(lambda v: v * 0.14)); bot.alpha_composite(ghost, (320 - ghost.width - 6, 240 - ghost.height - 4))
-petals(bot, 40, 11, (3, 7)); bot = bot.convert("RGB")
+# ---- bottom screen: lavender-to-pink gradient, faint petal pattern + blurred courtyard, gold rules, a few sparkles
+bb = cover(bg, 320, 240).filter(ImageFilter.GaussianBlur(9)).convert("RGBA")
+grad = Image.new("RGBA", (320, 240)); gd = ImageDraw.Draw(grad)
+for y in range(240):
+    t = y / 239; gd.line((0, y, 320, y), fill=(int(255 - 22 * t), int(226 - 10 * t), int(238 + 4 * t), 168))
+bot = Image.alpha_composite(bb, grad)
+rnd = random.Random(5)
+for gy in range(-1, 8):
+    for gx in range(-1, 10):
+        petal(bot, gx * 44 + (22 if gy % 2 else 0) + rnd.uniform(-3, 3), gy * 36 + rnd.uniform(-3, 3), 7, rnd.uniform(0, 360), 60, (255, 255, 255))
+ghost = logo.resize((round(logo.width * 0.2), round(logo.height * 0.2)), Image.LANCZOS)
+ghost.putalpha(ghost.getchannel("A").point(lambda v: int(v * 0.2))); bot.alpha_composite(ghost, (320 - ghost.width - 4, 238 - ghost.height))
+petals(bot, 18, 11, (3, 6))
+for sx, sy, sr in ((40, 24, 6), (290, 36, 5), (160, 214, 5)): sparkle(bot, sx, sy, sr, 190)
+d = ImageDraw.Draw(bot, "RGBA"); d.line((0, 1, 320, 1), fill=(236, 200, 120, 220), width=2); d.line((0, 238, 320, 238), fill=(236, 200, 120, 220), width=2)
+bot = bot.convert("RGB")
 
 # ---------------------------------------------------------------- 3DS texture encoding
 def morton(x, y):  # 8x8 tile, z-order
@@ -59,19 +93,11 @@ def morton(x, y):  # 8x8 tile, z-order
 
 def rgb565(px): r, g, b = px; return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 
-def encode_tex(im, W, H, variant):
-    """im -> W x H RGB565 tiled texture data. Edge pixels are replicated into the padding."""
-    canvas = Image.new("RGB", (W, H))
-    canvas.paste(im, (0, 0))
+def encode_tex(im, W, H):
+    """im -> W x H RGB565 8x8-tiled texture data (top-down). Edge pixels are replicated into the padding."""
+    canvas = Image.new("RGB", (W, H)); canvas.paste(im, (0, 0))
     if im.width < W: canvas.paste(im.crop((im.width - 1, 0, im.width, im.height)).resize((W - im.width, im.height)), (im.width, 0))
     if im.height < H: canvas.paste(canvas.crop((0, im.height - 1, W, im.height)).resize((W, H - im.height)), (0, im.height))
-    if variant == "A":   # picture at the top-left of the upright buffer, then flip rows (bottom-up storage)
-        pass
-    else:                # variant B: picture hugs the bottom-left of the stored (bottom-up) buffer's origin
-        canvas = Image.new("RGB", (W, H)); canvas.paste(im, (0, H - im.height))
-        if im.height < H: canvas.paste(im.crop((0, 0, im.width, 1)).resize((im.width, H - im.height)), (0, 0))
-        if im.width < W: canvas.paste(canvas.crop((im.width - 1, 0, im.width, H)).resize((W - im.width, H)), (im.width, 0))
-    canvas = canvas.transpose(Image.FLIP_TOP_BOTTOM)
     px = canvas.load(); buf = bytearray(W * H * 2)
     for ty in range(0, H, 8):
         for tx in range(0, W, 8):
@@ -134,20 +160,70 @@ def unlz11(buf):
 
 # ---------------------------------------------------------------- body_LZ.bin
 TEX = 512 * 256 * 2
-tex0 = encode_tex(top, 512, 256, variant); tex2 = encode_tex(bot, 512, 256, variant)
-hdr = bytearray(0xD0)
-struct.pack_into("<I", hdr, 0x00, 1)          # version
-hdr[0x05] = 0                                  # no custom BGM
-struct.pack_into("<I", hdr, 0x0C, 3)          # top draw type: texture
-struct.pack_into("<I", hdr, 0x10, 1)          # top frame type: tex0, no scroll
-struct.pack_into("<I", hdr, 0x18, 0xD0)       # top texture offset
-struct.pack_into("<I", hdr, 0x20, 3)          # bottom draw type: texture
-struct.pack_into("<I", hdr, 0x24, 1)          # bottom frame type: tex2, no scroll
-struct.pack_into("<I", hdr, 0x28, 0xD0 + TEX) # bottom texture offset
-body = bytes(hdr) + tex0 + tex2
-assert unlz11(lz11(body[:70000])) == body[:70000], "LZ11 self-test failed"
-comp = lz11(body)
-assert unlz11(comp) == body, "LZ11 round trip failed"
+tex0 = encode_tex(top, 512, 256); tex2 = encode_tex(bot, 512, 256)
+def sfx_section():
+    rate = 22050
+    def bell(f, t0, dur, amp, data, n):
+        for i in range(int(rate * dur)):
+            j = int(t0 * rate) + i
+            if j >= n: break
+            t = i / rate; env = min(1, t / 0.003) * math.exp(-5.5 / dur * t)
+            data[j] += amp * env * (math.sin(2 * math.pi * f * t) + .3 * math.sin(2 * math.pi * f * 2.76 * t) * math.exp(-9 * t) + .15 * math.sin(2 * math.pi * f * 4 * t) * math.exp(-14 * t))
+    def make(notes, dur):
+        n = int(rate * dur); data = [0.0] * n
+        for f, t0, d, a in notes: bell(f, t0, d, a, data, n)
+        pk = max(abs(v) for v in data) or 1; fade = int(rate * .02)
+        for i in range(fade): data[n - 1 - i] *= i / fade
+        return [int(max(-1, min(1, v / pk * .8)) * 32767) for v in data]
+    def cwav(samples):
+        N = len(samples); pcm = struct.pack("<%dh" % N, *samples); pcm += b"\0" * (-len(pcm) % 0x20)
+        dblock = 0x20 + len(pcm); total = 0x80 + dblock
+        h = b"CWAV" + struct.pack("<HHIIHH", 0xFEFF, 0x40, 0x02010000, total, 2, 0)
+        h += struct.pack("<HHII", 0x7000, 0, 0x40, 0x40) + struct.pack("<HHII", 0x7001, 0, 0x80, dblock); h += b"\0" * (0x40 - len(h))
+        info = b"INFO" + struct.pack("<I", 0x40) + bytes([1, 0, 0, 0]) + struct.pack("<IIII", rate, 0, N, 0)
+        info += struct.pack("<I", 1) + struct.pack("<HHI", 0x7100, 0, 0x0C) + struct.pack("<HHI", 0x1F00, 0, 0x18) + struct.pack("<HHI", 0, 0, 0xFFFFFFFF) + struct.pack("<I", 0)
+        info += b"\0" * (0x40 - len(info))
+        data = b"DATA" + struct.pack("<I", dblock) + b"\0" * 0x18 + pcm
+        return h + info + data
+    E5, GS5, B5, E6, GS6, B6 = 659.25, 830.61, 987.77, 1318.5, 1661.2, 1975.5
+    snd = [  # cursor, launch, folder, cancel, frame0, frame1, frame2, openLid
+        make([(E6, 0, .12, 1)], .12),
+        make([(E5, 0, .5, .9), (GS5, .07, .5, .9), (B5, .14, .5, .9), (E6, .21, .5, 1), (B6, .3, .35, .5)], .65),
+        make([(GS5, 0, .25, 1), (B5, .08, .3, .9)], .32),
+        make([(B5, 0, .2, 1), (GS5, .08, .25, .9)], .28),
+        make([(GS6, 0, .15, .8)], .15), make([(E6, 0, .15, .8)], .15), make([(B5, 0, .15, .8)], .15),
+        make([(E5, 0, .8, .8), (GS5, .1, .8, .7), (B5, .2, .8, .7), (E6, .3, .8, .8), (GS6, .4, .6, .5), (B6, .5, .5, .5)], 1.0),
+    ]
+    sec = bytearray(8)
+    for i, sm in enumerate(snd):
+        if i == 4: sec += bytes(44)
+        c = cwav(sm); sec += struct.pack("<I", len(c)) + struct.pack("<f", 1.0) + c
+    assert len(sec) <= 0x2DC00, len(sec)
+    return bytes(sec)
+
+def build_body(with_sfx):
+    hdr = bytearray(0xD0); tex0o = 0xD0; tex2o = 0xD0 + TEX; end = tex2o + TEX
+    struct.pack_into("<I", hdr, 0x00, 1)           # version
+    struct.pack_into("<I", hdr, 0x0C, 3); struct.pack_into("<I", hdr, 0x10, 1); struct.pack_into("<I", hdr, 0x18, tex0o)   # top: texture, tex0 no scroll
+    struct.pack_into("<I", hdr, 0x20, 3); struct.pack_into("<I", hdr, 0x24, 1); struct.pack_into("<I", hdr, 0x28, tex2o)   # bottom: texture, tex2 no scroll
+    extra = b""
+    def block(flag_off, ptr_off, data):
+        nonlocal extra
+        struct.pack_into("<I", hdr, flag_off, 1); struct.pack_into("<I", hdr, ptr_off, end + len(extra)); extra += data + b"\0" * (-len(data) % 4)
+    block(0x2C, 0x30, bytes([255, 143, 180,  255, 214, 228,  255, 255, 255,  255, 170, 200]))   # cursor: border, main, (unknown), expanded glow
+    block(0x34, 0x38, bytes([214, 100, 140,  255, 170, 200]))                                   # 3D folder model: shadowed, main
+    if with_sfx:
+        sec = sfx_section(); extra += b"\0" * (-len(extra) % 0x20)
+        struct.pack_into("<I", hdr, 0xB8, 1); struct.pack_into("<I", hdr, 0xBC, len(sec)); struct.pack_into("<I", hdr, 0xC0, end + len(extra)); extra += sec
+        hdr[0x05] = 0
+    return bytes(hdr) + tex0 + tex2 + extra
+
+TEX = 512 * 256 * 2
+tex0 = encode_tex(top, 512, 256); tex2 = encode_tex(bot, 512, 256)
+assert unlz11(lz11(tex0[:70000])) == tex0[:70000], "LZ11 self-test failed"
+bodies = {}
+for tag, sfx in (("", False), ("-sfx", True)):
+    b = build_body(sfx); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c)
 
 # ---------------------------------------------------------------- info.smdh
 def u16(s, n): b = s.encode("utf-16-le")[: n - 2]; return b + b"\0" * (n - len(b))
@@ -167,10 +243,9 @@ smdh += bytes(0x10) + struct.pack("<I", 0x7FFFFFFF) + bytes(0xC) + struct.pack("
 smdh += tiled_icon(icon, 24) + tiled_icon(icon, 48)
 assert len(smdh) == 0x36C0, hex(len(smdh))
 
-prev = top.crop((6, 0, 406, 240))
-pb = io.BytesIO(); prev.save(pb, "PNG")
-suffix = "" if variant == "A" else "-B"
-zp = os.path.join(out, f"OurSpringHours-theme{suffix}.zip")
-with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("body_LZ.bin", comp); z.writestr("preview.png", pb.getvalue()); z.writestr("info.smdh", bytes(smdh))
-print("wrote", zp, f"(body {len(body)} -> {len(comp)} bytes, variant {variant})")
+prev = top.crop((6, 0, 406, 240)); pb = io.BytesIO(); prev.save(pb, "PNG")
+for tag, (b, c) in bodies.items():
+    zp = os.path.join(out, f"OurSpringHours-theme{tag}.zip")
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("body_LZ.bin", c); z.writestr("preview.png", pb.getvalue()); z.writestr("info.smdh", bytes(smdh))
+    print("wrote", zp, f"(body {len(b)} -> {len(c)} bytes)")
