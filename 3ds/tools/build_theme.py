@@ -227,8 +227,8 @@ bodies = {}
 variants = [("", False, False), ("-sfx", True, False)]
 bgm_file = None
 if bgm_src:   # background music: converted to a looping stereo DSP-ADPCM .bcstm (see build_bcstm.py)
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_bcstm, tempfile
-    bgm_file = os.path.join(tempfile.mkdtemp(), "bgm.bcstm"); build_bcstm.convert(bgm_src, bgm_file)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_bcstm, tempfile, shutil
+    bgm_file = os.path.join(tempfile.mkdtemp(), "bgm.bcstm"); (shutil.copy(bgm_src, bgm_file) if bgm_src.endswith(".bcstm") else build_bcstm.convert(bgm_src, bgm_file))
     variants += [("-music", False, True), ("-music-sfx", True, True)]
 for tag, sfx, music in variants:
     b = build_body(sfx, music); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c)
