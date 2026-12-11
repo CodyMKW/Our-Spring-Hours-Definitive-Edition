@@ -80,8 +80,8 @@ rnd = random.Random(5)
 for gy in range(-1, 8):
     for gx in range(-1, 10):
         petal(bot, gx * 44 + (22 if gy % 2 else 0) + rnd.uniform(-3, 3), gy * 36 + rnd.uniform(-3, 3), 7, rnd.uniform(0, 360), 60, (255, 255, 255))
-ghost = logo.resize((round(logo.width * 0.2), round(logo.height * 0.2)), Image.LANCZOS)
-ghost.putalpha(ghost.getchannel("A").point(lambda v: int(v * 0.2))); bot.alpha_composite(ghost, (320 - ghost.width - 4, 238 - ghost.height))
+ghost = logo.resize((round(logo.width * 0.3), round(logo.height * 0.3)), Image.LANCZOS)
+ghost.putalpha(ghost.getchannel("A").point(lambda v: int(v * 0.2))); bot.alpha_composite(ghost, ((320 - ghost.width) // 2, (240 - ghost.height) // 2))
 petals(bot, 18, 11, (3, 6))
 for sx, sy, sr in ((40, 24, 6), (290, 36, 5), (160, 214, 5)): sparkle(bot, sx, sy, sr, 190)
 d = ImageDraw.Draw(bot, "RGBA"); d.line((0, 1, 320, 1), fill=(236, 200, 120, 220), width=2); d.line((0, 238, 320, 238), fill=(236, 200, 120, 220), width=2)
