@@ -143,7 +143,7 @@ Web saves are not shared with the 3DS (different device), but the file format is
 
 ## HOME-menu theme
 Zips in `3ds/theme/` (Anemone3DS layout; copy to `/Themes/` on the SD card and install with Anemone3DS):
-- `OurSpringHours-theme.zip` - courtyard + logo top screen (gold frame, sparkles, petals), pink bottom screen, pink cursor and 3D folders, looping HOME-menu music and custom bell sound effects (music-only was verified on hardware; the combined audio section is being tested).
+- `OurSpringHours-theme.zip` - courtyard + logo top screen (gold frame, sparkles, petals), pink bottom screen, pink cursor and 3D folders, looping HOME-menu music and custom bell sound effects (hardware-verified).
 - `OurSpringHours-theme-music-only.zip` - the same without custom sounds (hardware-verified).
 - `OurSpringHours-theme-sfx-only.zip` - the same with the bell sounds and no music.
 Note: the audio section must begin with `2, 100` (the 100 is the music volume); zeros there silence the music.
