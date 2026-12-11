@@ -146,6 +146,7 @@ Zips in `3ds/theme/` (Anemone3DS layout; copy to `/Themes/` on the SD card and i
 - `OurSpringHours-theme.zip` - courtyard + logo top screen (gold frame, sparkles, petals), pink bottom screen, pink cursor and 3D folders, looping HOME-menu music and custom bell sound effects (hardware-verified).
 - `OurSpringHours-theme-music-only.zip` - the same without custom sounds (hardware-verified).
 - `OurSpringHours-theme-sfx-only.zip` - the same with the bell sounds and no music.
+The theme also recolours the HOME menu's buttons, arrows, folder icons, open/close buttons and text in pink/cream (colour blocks from the 3dbrew layout, bytes of unknown meaning are kept from a working theme).
 Note: the audio section must begin with `2, 100` (the 100 is the music volume); zeros there silence the music.
 
 Regenerate all with `python3 3ds/tools/build_theme.py`. Textures are RGB565, 8x8-tiled, 512x256, top-down; sounds are mono 22.05 kHz PCM16 CWAVs.

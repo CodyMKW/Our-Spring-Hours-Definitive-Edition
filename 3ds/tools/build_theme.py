@@ -204,22 +204,43 @@ def sfx_section():
     assert len(sec) <= 0x2DC00, len(sec)
     return bytes(sec)
 
+# Header words 0x2C..0xB7 (colour-block flags + offsets) and the 247-byte colour region (0xD0..0x1C6) of a working theme.
+# The "unknown" bytes inside the colour blocks are kept; the known RGB fields are overwritten with the pink palette below.
+import base64, zlib
+_TMPL = zlib.decompress(base64.b64decode(
+    "eJxjZGBguMrAwMDIwMDwkAEVgMTeYhH7BaXZGSG0ACMDgwGUHcAIURcLpbOg4sVQugFKL4DSW6H0QYh6D7E33c3P1MX/Q4CD3u9Q/9+h/gwMDP8vM/z/AyIZGBgm/bvMAEEM2n4p/y5D3TZr5sTNKDLLnr2CSzIwMBgbq2+BmAcyUttv3Zznr3+H+kOsAilwsYA4hgHKh4F6ZA7EOSBRkH0gZ4FdxsDAkAIy5zKyWgYHXwcHXwd1ZUOIJerKhgwMDF8efYWIQGwCAMUlaBM="))
+HDR_WORDS, REGION = _TMPL[:0x8C], bytearray(_TMPL[0x8C:])
+CPK = {  # colour-block offset -> list of (byte offset inside block, RGB bytes)   (layouts: 3dbrew Home_Menu/Themes)
+    0xD5: [(0, (255, 143, 180)), (3, (255, 214, 228)), (6, (255, 255, 255)), (9, (255, 170, 200))],                  # cursor: border, main, ?, glow
+    0xE1: [(0, (214, 100, 140)), (3, (255, 170, 200))],                                                              # 3D folder: shadowed, main
+    0xED: [(0, (214, 120, 150)), (3, (255, 190, 210)), (6, (255, 228, 238))],                                       # folder icon: shadow, main, highlight
+    0xFA: [(0, (255, 228, 238)), (3, (255, 160, 190)), (6, (255, 200, 220))],                                       # bottom arrow buttons: sheen, main, sheen
+    0x107: [(0, (200, 90, 130)), (3, (255, 235, 242)), (6, (255, 170, 200))],                                       # arrows: edge, unpressed, pressed
+    0x110: [(4, (255, 170, 200)), (7, (255, 226, 236)), (10, (214, 100, 140)), (20, (255, 255, 255)), (23, (150, 40, 90)), (26, (110, 30, 70))],  # open button
+    0x130: [(4, (255, 170, 200)), (7, (255, 226, 236)), (10, (214, 100, 140)), (20, (255, 255, 255)), (23, (150, 40, 90)), (26, (110, 30, 70))],  # close button
+    0x150: [(0, (255, 226, 236)), (10, (120, 40, 80))],                                                             # text above icons: background, text
+    0x173: [(0, (214, 150, 175)), (3, (255, 226, 236)), (6, (214, 100, 140))],                                      # folder background
+    0x1A0: [(0, (214, 100, 140)), (3, (255, 226, 236)), (6, (214, 100, 140)), (9, (255, 236, 242)), (12, (255, 200, 220)), (15, (255, 170, 200)), (18, (214, 100, 140))],  # resize/settings buttons
+    0x1B5: [(0, (60, 20, 50)), (9, (255, 226, 236))],                                                               # camera overlay: background, text
+    0x1C1: [(0, (60, 20, 50)), (3, (255, 226, 236))],                                                               # demo-uses-remaining: background, text
+}
+for _off, _fields in CPK.items():
+    for _o, _rgb in _fields: REGION[_off - 0xD0 + _o:_off - 0xD0 + _o + 3] = bytes(_rgb)
+
 def build_body(with_sfx, with_bgm=False):
-    hdr = bytearray(0xD0); tex0o = 0xD0; tex2o = 0xD0 + TEX; end = tex2o + TEX
-    struct.pack_into("<I", hdr, 0x00, 1)           # version
-    struct.pack_into("<I", hdr, 0x0C, 3); struct.pack_into("<I", hdr, 0x10, 1); struct.pack_into("<I", hdr, 0x18, tex0o)   # top: texture, tex0 no scroll
-    struct.pack_into("<I", hdr, 0x20, 3); struct.pack_into("<I", hdr, 0x24, 1); struct.pack_into("<I", hdr, 0x28, tex2o)   # bottom: texture, tex2 no scroll
-    if with_bgm: hdr[0x05] = 1                   # theme has background music (bgm.bcstm is shipped next to the body)
-    extra = b""
-    def block(flag_off, ptr_off, data):
-        nonlocal extra
-        struct.pack_into("<I", hdr, flag_off, 1); struct.pack_into("<I", hdr, ptr_off, end + len(extra)); extra += data + b"\0" * (-len(data) % 4)
-    block(0x2C, 0x30, bytes([255, 143, 180,  255, 214, 228,  255, 255, 255,  255, 170, 200]))   # cursor: border, main, (unknown), expanded glow
-    block(0x34, 0x38, bytes([214, 100, 140,  255, 170, 200]))                                   # 3D folder model: shadowed, main
+    TEX0 = 0xD0 + len(REGION); TEX2 = TEX0 + TEX; END = TEX2 + TEX
+    hdr = bytearray(0xD0)
+    struct.pack_into("<I", hdr, 0x00, 1)                                  # version
+    if with_bgm: hdr[0x05] = 1                                            # theme has background music (bgm.bcstm next to the body)
+    struct.pack_into("<III", hdr, 0x0C, 3, 1, 0xD0)                       # top: texture draw type, tex0 no scroll, colour block at 0xD0
+    struct.pack_into("<I", hdr, 0x18, TEX0)                               # top texture offset
+    struct.pack_into("<II", hdr, 0x20, 3, 1); struct.pack_into("<I", hdr, 0x28, TEX2)   # bottom: texture draw type, tex2 no scroll, texture offset
+    hdr[0x2C:0xB8] = HDR_WORDS
     if with_sfx:
-        sec = sfx_section(); extra += b"\0" * (-len(extra) % 0x20)
-        struct.pack_into("<I", hdr, 0xB8, 1); struct.pack_into("<I", hdr, 0xBC, len(sec)); struct.pack_into("<I", hdr, 0xC0, end + len(extra)); extra += sec
-    return bytes(hdr) + tex0 + tex2 + extra
+        sec = sfx_section()
+        struct.pack_into("<I", hdr, 0xB8, 1); struct.pack_into("<I", hdr, 0xBC, len(sec)); struct.pack_into("<I", hdr, 0xC0, END)
+    else: sec = b""
+    return bytes(hdr) + bytes(REGION) + tex0 + tex2 + sec
 
 TEX = 512 * 256 * 2
 tex0 = encode_tex(top, 512, 256); tex2 = encode_tex(bot, 512, 256)
