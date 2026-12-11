@@ -58,7 +58,7 @@ def convert(src, dst, rate=22050, max_bytes=3300000, channels=2, seconds=0):
     end = (AD + 0x2E * nch + 0x1F) & ~0x1F
     info[0:4] = b"INFO"; put(4, "<I", end)
     put(0x08, "<HHI", 0x4100, 0, 0x18); put(0x10, "<HHI", 0x0101, 0, TR - 8); put(0x18, "<HHI", 0x0101, 0, CT - 8)
-    put(0x20, "<BBBB", 2, 1, nch, 0); put(0x24, "<IIIIIIIIII", rate, 0, N, nblocks, 0x2000, BLK, last_size, last_n, last_pad, len(seek))
+    put(0x20, "<BBBB", 2, 1, nch, 0); put(0x24, "<IIIIIIIIII", rate, 0, N, nblocks, 0x2000, BLK, last_size, last_n, last_pad, 4)
     put(0x4C, "<I", BLK); put(0x50, "<HHI", 0x1F00, 0, 0x18)
     put(TR, "<I", 1); put(TR + 4, "<HHI", 0x4101, 0, TI - TR)
     put(CT, "<I", nch)

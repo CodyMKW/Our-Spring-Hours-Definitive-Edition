@@ -10,7 +10,7 @@ With --bgm, also writes -music and -music-sfx zips containing bgm.bcstm (music c
 Textures: RGB565, 8x8 Morton-tiled, 512x256 buffers, picture at the top-left of the buffer, stored top-down.
 Sounds: mono PCM16 CWAV files in the body's audio section (max 0x2DC00 bytes).
 """
-import os, struct, sys, zipfile, io, random, math
+import os, struct, subprocess, sys, zipfile, io, random, math
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -256,5 +256,9 @@ for tag, (b, c) in bodies.items():
     zp = os.path.join(out, f"OurSpringHours-theme{tag}.zip")
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("body_LZ.bin", c); z.writestr("preview.png", pb.getvalue()); z.writestr("info.smdh", bytes(smdh))
-        if "music" in tag: z.write(bgm_file, "bgm.bcstm")
+        if "music" in tag:
+            z.write(bgm_file, "bgm.bcstm"); z.writestr("name.txt", "Our Spring Hours")
+            ogg = os.path.join(os.path.dirname(bgm_file), "bgm.ogg")
+            if not os.path.exists(ogg) and not subprocess.call(["ffmpeg", "-v", "error", "-y", "-i", bgm_file, "-t", "60", "-c:a", "libvorbis", "-q:a", "2", ogg]) == 0: ogg = None
+            if ogg and os.path.exists(ogg): z.write(ogg, "bgm.ogg")   # preview for Anemone
     print("wrote", zp, f"(body {len(b)} -> {len(c)} bytes)")
