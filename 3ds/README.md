@@ -100,7 +100,7 @@ Env hooks (desktop only): `OSH_UNLOCK_ALL=1` unlocks every Blossom character, `O
   Makefile                 devkitARM build (CFLAGS carry the QuickJS switches: -DEMSCRIPTEN -DOSH_NO_TZ)
   icon.png                 48x48 launcher icon
   app.rsf                  makerom spec for the CIA (title ID, permissions, 1 MB stack)
-  tools/build_banner.py    HOME-menu banner.png + banner.wav for the CIA
+  tools/build_banner.py    HOME-menu banner.png (logo over courtyard art) + banner.wav for the CIA
   js/shim.js               tiny "browser": window, localStorage -> files, console
   js/rt.js                 headless story runtime (same interpreter as js/engine.js, synchronous, event queue)
   js/flat.js               string facade over rt.js so C never parses JSON (records \x1e, fields \x1f, lists \x1d)

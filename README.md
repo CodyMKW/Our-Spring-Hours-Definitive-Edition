@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="Our Spring Hours — Definitive Edition" width="420"></p>
+
 # Our Spring Hours — Definitive Edition
 
 A three-part, choice-driven visual novel that runs in any modern browser — no build step, no server, no dependencies.

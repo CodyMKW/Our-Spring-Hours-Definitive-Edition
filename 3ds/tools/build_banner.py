@@ -11,7 +11,7 @@ bg = Image.open(os.path.join(root, "assets", "backgrounds", "courtyard_bloom.jpg
 s = max(256 / bg.width, 128 / bg.height); bg = bg.resize((round(bg.width * s), round(bg.height * s)), Image.LANCZOS)
 l, t = (bg.width - 256) // 2, (bg.height - 128) // 2
 img = bg.crop((l, t, l + 256, t + 128)).convert("RGBA")
-shade = Image.new("RGBA", img.size, (30, 10, 40, 110)); img.alpha_composite(shade)
+shade = Image.new("RGBA", img.size, (30, 10, 40, 120)); img.alpha_composite(shade)
 d = ImageDraw.Draw(img)
 def font(size):
     for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
@@ -20,8 +20,10 @@ def font(size):
 def centered(text, y, size, fill):
     f = font(size); w = d.textlength(text, font=f)
     d.text(((256 - w) / 2 + 1, y + 1), text, font=f, fill=(0, 0, 0, 170)); d.text(((256 - w) / 2, y), text, font=f, fill=fill)
-centered("Our Spring Hours", 34, 24, (255, 255, 255, 255))
-centered("Definitive Edition + Blossom Drop", 70, 12, (255, 214, 228, 255))
+logo = Image.open(os.path.join(root, "assets", "logo.png")).convert("RGBA")
+logo = logo.crop(logo.getbbox()); k = min(246 / logo.width, 122 / logo.height)
+logo = logo.resize((round(logo.width * k), round(logo.height * k)), Image.LANCZOS)
+img.alpha_composite(logo, ((256 - logo.width) // 2, (128 - logo.height) // 2))
 img.convert("RGB").save(os.path.join(out, "banner.png"))
 
 # 2.6 s spring chime (STEREO: mono banner audio is not played by HOME): bell-like arpeggio (E5 G#5 B5 E6 + high sparkles), stereo 16-bit 22050 Hz
