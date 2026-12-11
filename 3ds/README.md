@@ -146,3 +146,6 @@ Two zips in `3ds/theme/` (Anemone3DS layout; copy to `/Themes/` on the SD card a
 - `OurSpringHours-theme.zip` - courtyard + logo top screen (gold frame, sparkles, petals), pink bottom screen, pink cursor and pink 3D folders. No sound.
 - `OurSpringHours-theme-sfx.zip` - the same plus custom HOME sound effects (soft bell tones for cursor, launch, folder, cancel, page flips, lid open).
 Textures are RGB565, 8x8-tiled, 512x256, top-down. Sounds are mono 22.05 kHz PCM16 CWAVs in the body's audio section. Regenerate both with `python3 3ds/tools/build_theme.py`.
+
+### Theme music
+`python3 3ds/tools/build_theme.py OUT --bgm track.mp3` converts a track (needs `ffmpeg` and a C compiler) with `tools/build_bcstm.py` into a looping stereo DSP-ADPCM `bgm.bcstm` (22.05 kHz; the rate drops automatically if the file would pass the 3 MB theme limit) and writes `OurSpringHours-theme-music.zip` (+ `-music-sfx`). The music zips are not committed (the track's licence is the track owner's); build them locally. `tools/dspadpcm.c` is the small ADPCM encoder.

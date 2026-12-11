@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Builds a 3DS HOME-menu custom theme (Anemone3DS / Theme Plaza style .zip) for Our Spring Hours.
 
-usage: python3 3ds/tools/build_theme.py [OUT_DIR]       (default OUT_DIR = 3ds/theme)
+usage: python3 3ds/tools/build_theme.py [OUT_DIR] [--bgm music.mp3]       (default OUT_DIR = 3ds/theme)
 
 Writes two zips (Anemone3DS / Theme Plaza layout: body_LZ.bin + preview.png + info.smdh):
   OurSpringHours-theme.zip       backgrounds + pink cursor/folder colours, no sound (the safe one)
   OurSpringHours-theme-sfx.zip   same + custom HOME sound effects (cursor, launch, folder, cancel, page flips, lid open)
+With --bgm, also writes -music and -music-sfx zips containing bgm.bcstm (music converted by build_bcstm.py; not committed to the repo).
 Textures: RGB565, 8x8 Morton-tiled, 512x256 buffers, picture at the top-left of the buffer, stored top-down.
 Sounds: mono PCM16 CWAV files in the body's audio section (max 0x2DC00 bytes).
 """
@@ -13,7 +14,8 @@ import os, struct, sys, zipfile, io, random, math
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
+bgm_src = sys.argv[sys.argv.index("--bgm") + 1] if "--bgm" in sys.argv else None
+args = [a for a in sys.argv[1:] if not a.startswith("--") and a != bgm_src]
 out = args[0] if args else os.path.join(root, "3ds", "theme")
 os.makedirs(out, exist_ok=True)
 
@@ -201,11 +203,12 @@ def sfx_section():
     assert len(sec) <= 0x2DC00, len(sec)
     return bytes(sec)
 
-def build_body(with_sfx):
+def build_body(with_sfx, with_bgm=False):
     hdr = bytearray(0xD0); tex0o = 0xD0; tex2o = 0xD0 + TEX; end = tex2o + TEX
     struct.pack_into("<I", hdr, 0x00, 1)           # version
     struct.pack_into("<I", hdr, 0x0C, 3); struct.pack_into("<I", hdr, 0x10, 1); struct.pack_into("<I", hdr, 0x18, tex0o)   # top: texture, tex0 no scroll
     struct.pack_into("<I", hdr, 0x20, 3); struct.pack_into("<I", hdr, 0x24, 1); struct.pack_into("<I", hdr, 0x28, tex2o)   # bottom: texture, tex2 no scroll
+    if with_bgm: hdr[0x05] = 1                   # theme has background music (bgm.bcstm is shipped next to the body)
     extra = b""
     def block(flag_off, ptr_off, data):
         nonlocal extra
@@ -215,15 +218,20 @@ def build_body(with_sfx):
     if with_sfx:
         sec = sfx_section(); extra += b"\0" * (-len(extra) % 0x20)
         struct.pack_into("<I", hdr, 0xB8, 1); struct.pack_into("<I", hdr, 0xBC, len(sec)); struct.pack_into("<I", hdr, 0xC0, end + len(extra)); extra += sec
-        hdr[0x05] = 0
     return bytes(hdr) + tex0 + tex2 + extra
 
 TEX = 512 * 256 * 2
 tex0 = encode_tex(top, 512, 256); tex2 = encode_tex(bot, 512, 256)
 assert unlz11(lz11(tex0[:70000])) == tex0[:70000], "LZ11 self-test failed"
 bodies = {}
-for tag, sfx in (("", False), ("-sfx", True)):
-    b = build_body(sfx); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c)
+variants = [("", False, False), ("-sfx", True, False)]
+bgm_file = None
+if bgm_src:   # background music: converted to a looping stereo DSP-ADPCM .bcstm (see build_bcstm.py)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_bcstm, tempfile
+    bgm_file = os.path.join(tempfile.mkdtemp(), "bgm.bcstm"); build_bcstm.convert(bgm_src, bgm_file)
+    variants += [("-music", False, True), ("-music-sfx", True, True)]
+for tag, sfx, music in variants:
+    b = build_body(sfx, music); c = lz11(b); assert unlz11(c) == b, "LZ11 round trip failed"; bodies[tag] = (b, c)
 
 # ---------------------------------------------------------------- info.smdh
 def u16(s, n): b = s.encode("utf-16-le")[: n - 2]; return b + b"\0" * (n - len(b))
@@ -248,4 +256,5 @@ for tag, (b, c) in bodies.items():
     zp = os.path.join(out, f"OurSpringHours-theme{tag}.zip")
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("body_LZ.bin", c); z.writestr("preview.png", pb.getvalue()); z.writestr("info.smdh", bytes(smdh))
+        if "music" in tag: z.write(bgm_file, "bgm.bcstm")
     print("wrote", zp, f"(body {len(b)} -> {len(c)} bytes)")
