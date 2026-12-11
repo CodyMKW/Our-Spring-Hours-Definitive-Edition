@@ -1,7 +1,7 @@
 # Our Spring Hours — Nintendo 3DS homebrew (`.3dsx`)
 
 The whole visual novel (Parts I–III + the bonus chapters *The Hundredth Petal* and *Hostile Takeover*) and single-player **Blossom Drop**, in one
-`OurSpringHours.3dsx`. Versus mode, keepsake cards and the picture gallery stay web-only for now.
+`OurSpringHours.3dsx`. Versus mode stays web-only. **Memories** on the title screen has a **Picture Gallery** (thumbnails of every place you've seen, D-pad/L/R/touch to browse), **Keepsake Cards** (a collectible card per finished part, drawn natively; rarity by ending kind) and the endings list.
 
 > **Status:** playable end to end on a real Old 3DS (story, saves, Blossom Drop and audio all confirmed working). Also exercised on a desktop test build.
 
@@ -129,7 +129,7 @@ Web saves are not shared with the 3DS (different device), but the file format is
 
 - Possible things to tune: load time (the story compiles at boot, shown as "Loading the story…"), frame rate in a full Blossom jar on an Old 3DS.
 - Italics/bold are dropped (system font has none); text is the 3DS system font.
-- Not ported: Versus mode, keepsake cards, gallery pictures, weather variety beyond petals/dust/rain/ash/embers/fireflies.
+- Not ported: Versus mode, PNG export of keepsake cards (they're view-only here), the web Cast tab, weather variety beyond petals/dust/rain/ash/embers/fireflies.
 - Third-party: QuickJS © Fabrice Bellard & Charlie Gordon (MIT), stb by Sean Barrett, built on devkitPro / libctru / citro2d.
 
 

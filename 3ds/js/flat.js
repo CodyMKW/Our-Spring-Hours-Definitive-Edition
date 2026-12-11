@@ -36,6 +36,28 @@
     log: function () { return Rt.log().map(function (l) { return [l.who, l.color, l.text].map(S).join(FS); }).join(RS); },
     endings: function () { return Rt.endings().map(function (e) { return [e.id, e.title, e.part, e.kind, e.hint, B(e.got)].map(S).join(FS); }).join(RS); },
     progress: function () { var p = Rt.progress(); return p.endings.join(",") + "|" + (p.sparedShigaraki ? "1" : "0"); },
+    /* picture gallery: key, name, seen */
+    gallery: function () {
+      var D = window.VN_DATA, G = window.VN_CORE.Global.d;
+      return Object.keys(D.BACKGROUNDS).map(function (k) { return [k, D.BACKGROUNDS[k].name, B(G.bgs[k])].map(S).join(FS); }).join(RS);
+    },
+    /* keepsake cards: one record per part 1..5 (empty string when not finished) */
+    cards: function () {
+      var D = window.VN_DATA, V = window.VN, G = window.VN_CORE.Global.d, out = [];
+      var names = { 1: "Our Spring Hours", 2: "Ashfall", 3: "Last Light", 4: "The Hundredth Petal", 5: "Hostile Takeover" };
+      var tot = Object.keys(V.endingsDef).length, got = Object.keys(G.endings || {}).length;
+      for (var p = 1; p <= 5; p++) {
+        var c = G.carry[p], id = c && c.hist && c.hist["p" + p], def = id && V.endingsDef[id];
+        if (!def) { out.push(String(p)); continue; }
+        var st = c.stats || {}, dead = Object.keys(c.dead || {}).filter(function (k) { return c.dead[k]; });
+        var n = function (k) { return Math.max(0, Math.round((st[k] || 0) * 10) / 10); };
+        var mates = [["uraraka", st.ura], ["falcon", st.fal], ["maki", p >= 2 ? st.maki : -1], ["light", p >= 2 ? st.light : -1], ["joseph", 4], ["cementoss", 4]]
+          .filter(function (m) { return m[1] >= 0; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4).map(function (m) { return m[0]; });
+        out.push([p, names[p], def.title, def.kind, def.bg, def.summary || "", n("ura"), n("fri"), n("fal"), n("maki"), n("light"), c.aloof || 0,
+          dead.join(", "), mates.join(","), got, tot].map(S).join(FS));
+      }
+      return out.join(RS);
+    },
     mode: function () { var m = Rt.state(); return (m.playing ? "p" : "") + (m.ending ? "e" : "") + (m.choosing ? "c" : "") + (m.card ? "k" : "") + (m.waiting ? "w" : ""); },
   };
 })();
