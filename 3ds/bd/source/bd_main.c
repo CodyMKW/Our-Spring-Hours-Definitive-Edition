@@ -168,6 +168,7 @@ static void story_ending(int pch) {
 }
 
 static void rep_top(void *u) { (void)u; backdrop_top(ui_time); Img *lg = img_get("bd_logo"); if (lg) plat_img_draw(lg, 84, 4, 1, 1, 0, RGB(255, 255, 255)); }
+enum { SR_NEXT, SR_RETRY, SR_MAP, SR_TITLE };
 /* runs one match + result screen. returns the player's choice: 0 = primary (next/again), 1 = secondary, -1 = quit */
 static int play_and_result(const MatchCfg *c, const char *label, MatchResult *out, const char *l0, const char *l1, const char *l2) {
     unsigned before = unlock_mask(); if (c->mode != M_ENDLESS) vs_intro(c, label);
@@ -175,7 +176,13 @@ static int play_and_result(const MatchCfg *c, const char *label, MatchResult *ou
     if (c->mode == M_STORY && r.result == R_WIN && c->stage > ST.cleared) { ST.cleared = c->stage; stats_save(); }
     bd_music(r.result == R_WIN ? "hope" : "sorrow");
     check_unlocks(before);
-    ResCtx x = { c, r, r.timeup, 0, 0 }; const char *lab[3] = { l0, l1, l2 }; int n = l2 ? 3 : 2; if (!l1) n = 1;
+    ResCtx x = { c, r, r.timeup, 0, 0 };
+    if (c->mode == M_STORY) {   /* returns SR_NEXT / SR_RETRY / SR_MAP / SR_TITLE */
+        bool win = r.result == R_WIN; const char *wl[3] = { c->stage >= NSTAGE ? "Finish story" : "Next stage", "Retry stage", "Stage map" }, *ll[3] = { "Retry stage", "Stage map", "Back to title" };
+        int p = btn_menu(win ? "Victory" : "Try again", win ? wl : ll, 3, res_top, &x, 0); if (p < 0) return SR_MAP;
+        return win ? (p == 0 ? SR_NEXT : p == 1 ? SR_RETRY : SR_MAP) : (p == 0 ? SR_RETRY : p == 1 ? SR_MAP : SR_TITLE);
+    }
+    const char *lab[3] = { l0, l1, l2 }; int n = l2 ? 3 : 2; if (!l1) n = 1;
     int p = btn_menu(r.result == R_WIN ? "Victory" : r.result == R_LOSE ? "Try again" : "Results", lab, n, res_top, &x, 0);
     return p < 0 ? n - 1 : p;
 }
@@ -241,15 +248,15 @@ static void flow_story(void) {
         int p = char_select("Choose your hero", false, false); if (p < 0 || g_quit) return;
         for (;;) {
             int st = story_select(p); if (st <= 0 || g_quit) break;
-            while (st <= NSTAGE) {
+            while (st >= 1 && st <= NSTAGE) {
                 MatchCfg c = { M_STORY, p, stage_opp(st, p), diff_for_stage(st), st }; MatchResult r; char lab[24]; snprintf(lab, 24, "Stage %d of %d", st, NSTAGE);
-                int a = play_and_result(&c, lab, &r, r.result == R_WIN ? "Next" : "Next", "Retry", "Stage map");
-                (void)a;
+                int a = play_and_result(&c, lab, &r, NULL, NULL, NULL);
                 if (g_quit) return;
-                if (r.result == R_QUIT) break;
-                if (r.result == R_WIN) { if (st == NSTAGE) { story_ending(p); st = NSTAGE + 1; break; } st++; continue; }
-                /* lost: retry or leave */
-                { const char *l[3] = { "Retry", "Stage map", "Back to title" }; ResCtx x = { &c, r, r.timeup, 0, 0 }; int q = btn_menu("Try again?", l, 3, res_top, &x, 0); if (g_quit) return; if (q == 0) continue; if (q == 2) return; break; }
+                if (a < 0 || r.result == R_QUIT) break;                       /* quit from the pause menu -> stage map */
+                if (a == SR_TITLE) return;
+                if (a == SR_MAP) break;
+                if (a == SR_NEXT) { if (st == NSTAGE) { story_ending(p); break; } st++; }
+                /* SR_RETRY: same stage again */
             }
         }
     }
