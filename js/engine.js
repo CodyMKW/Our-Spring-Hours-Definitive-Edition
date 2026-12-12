@@ -29,6 +29,11 @@
   let curBgIdx = 0;
 
   const els = {};
+  /* switching Character art in Options re-skins the sprites that are already on stage */
+  window.VN_CORE.Settings.onChange((k) => {
+    if (k !== "art" || !els.sprites) return;
+    [...els.sprites.children].forEach(n => { const d = D.CHARACTERS[n.dataset.who], im = n.querySelector("img"); if (d && im) { im.src = d.img; n.style.setProperty("--h", d.h + "vh"); } });
+  });
   function grab() {
     ["app", "stage", "bgA", "bgB", "sprites", "tint", "dialog", "nameplate", "text", "more", "choices", "banner", "toasts",
      "card", "cardInner", "ending", "clickzone", "hud"].forEach(id => els[id] = $(id));

@@ -179,6 +179,9 @@ window.BD = window.BD || {};
       ],
     },
   ];
+  /* Character art follows the shared "art" setting (classic default / chibi), set from the VN's Options or the menu button. */
+  BD.chibi = () => { try { return window.VN_CORE.Settings.get("art") === "chibi"; } catch (e) { return false; } };
+  BD.CHARS.forEach(c => { const img = c.img; Object.defineProperty(c, "img", { enumerable: true, get() { return BD.chibi() ? "../assets/characters_chibi/" + c.id + ".webp" : img; } }); });
   BD.CHAR = Object.fromEntries(BD.CHARS.map(c => [c.id, c]));
 
   /* ---- reading the visual novel's save data (same origin localStorage) ----- */

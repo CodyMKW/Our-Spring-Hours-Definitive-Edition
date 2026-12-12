@@ -187,3 +187,6 @@ node tools/shot.js <label> <lineSteps> <out.png> [w h]   # screenshot a story po
 ## Credits
 
 Original concept and art assets by CodyMKW. Original script drafted with Google Gemini; rewritten and extended for this edition. Characters from *My Hero Academia*, *Fire Force*, and *Death Note* are used as fan references; no affiliation.
+
+## Character art (Classic / Chibi)
+Options -> **Character art** switches every character in the visual novel (sprites on stage, gallery) and in the web Blossom Drop between the original **Classic** art (default) and the **Chibi** busts in `assets/characters_chibi/`. The Blossom Drop menus have an **Art: Classic/Chibi** button too (the page reloads to re-skin the grid). The setting is `art` in `osh-de:settings`. Keepsake cards always use the classic faces.

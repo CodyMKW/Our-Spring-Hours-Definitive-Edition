@@ -37,7 +37,7 @@
     const c = cv.getContext("2d");
     const bgFile = (D.BACKGROUNDS[def.bg] || {}).file;
     const [bgImg, ...faces] = await Promise.all([bgFile ? load(D.BG_DIR + bgFile) : null,
-      ...["cody", "uraraka", "falcon", "joseph", "cementoss", "maki", "light"].map(k => load(D.CHARACTERS[k].img))]);
+      ...["cody", "uraraka", "falcon", "joseph", "cementoss", "maki", "light"].map(k => load(D.CHARACTERS[k].classicImg || D.CHARACTERS[k].img))]);
     const face = { cody: faces[0], uraraka: faces[1], falcon: faces[2], joseph: faces[3], cementoss: faces[4], maki: faces[5], light: faces[6] };
 
     // outer frame

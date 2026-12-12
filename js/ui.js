@@ -361,6 +361,7 @@
       h("h3", {}, "Display & gameplay"),
       row("Weather & screen effects", toggle("effects"), "Petals, rain, ash, screen shake and flashes."),
       row("Slow background drift", toggle("kenBurns")),
+      row("Character art", seg("art", ["Classic", "Chibi"], ["classic", "chibi"]), "Chibi portraits for the story and Blossom Drop. Classic is the default."),
       row("“Will remember that” hints", toggle("toasts"), "Shows when a choice affected a relationship."),
       row("Skip unread text", toggle("skipUnread"), "Skip normally stops at text you haven't read yet."),
       h("h3", {}, "Data"),

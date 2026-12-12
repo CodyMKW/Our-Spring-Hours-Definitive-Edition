@@ -41,7 +41,7 @@
   /* ------------------------------------------------------------ menu */
   const unlockedIds = (st) => BD.CHARS.filter(c => BD.isUnlocked(c, st)).map(c => c.id);
   const FACE = { cody: 1, joseph: 1, falcon: 1 };
-  function portraitHTML(ch) { return `<img src="${ch.img}" alt="${ch.name}"${FACE[ch.id] ? ` class="face" data-ch="${ch.id}"` : ""}>`; }
+  function portraitHTML(ch) { return `<img src="${ch.img}" alt="${ch.name}"${(FACE[ch.id] && !BD.chibi()) ? ` class="face" data-ch="${ch.id}"` : ""}>`; }
 
   function renderPicker() {
     const box = $("picker"); box.innerHTML = "";
@@ -106,7 +106,7 @@
     screen = "play"; $("app").dataset.screen = "play"; $("menu").hidden = true; $("play").hidden = false;
     ["pause", "over", "decree", "how"].forEach(i => $(i).hidden = true);
     $("play").style.setProperty("--c", ch.color);
-    $("pImg").src = ch.img; $("pImg").alt = ch.name; $("pImg").classList.toggle("face", !!FACE[ch.id]); $("pImg").dataset.ch = ch.id; $("pName").textContent = ch.name;
+    $("pImg").src = ch.img; $("pImg").alt = ch.name; $("pImg").classList.toggle("face", !!(FACE[ch.id] && !BD.chibi())); $("pImg").dataset.ch = ch.id; $("pName").textContent = ch.name;
     $("abName").textContent = $("abNameM").textContent = ch.ability.name; ["abGlyph", "abGlyphM"].forEach(i => $(i).textContent = ch.ability.icon);
     $("best").textContent = $("mBest").textContent = (stats.perChar[ch.id] ? stats.perChar[ch.id].best : 0).toLocaleString();
     $("bubble").classList.remove("on");
@@ -178,7 +178,10 @@
   function toggleMute() { const s = Settings(); if (!s) return; s.set("muted", !s.get("muted")); try { window.VN_AUDIO.applySettings(); } catch (e) { /* ignore */ } syncMute(); }
 
   /* ------------------------------------------------------------ input */
+  function wireArt() { const b = $("artBtn"); if (!b) return; const s = Settings(); const sync = () => { b.textContent = "Art: " + (BD.chibi() ? "Chibi" : "Classic"); }; sync();
+    b.addEventListener("click", () => { if (!s) return; s.set("art", BD.chibi() ? "classic" : "chibi"); location.reload(); }); }
   function wire() {
+    wireArt();
     $("playBtn").addEventListener("click", startGame);
     $("howBtn").addEventListener("click", () => { buildChart($("chartHow")); $("how").hidden = false; });
     $("howClose").addEventListener("click", () => { $("how").hidden = true; });

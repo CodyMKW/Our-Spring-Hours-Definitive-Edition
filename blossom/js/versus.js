@@ -119,7 +119,7 @@
 
   /* ------------------------------------------------------------ lobby: character picker */
   const unlocked = (ch) => BD.isUnlocked(ch, stats);
-  const portraitHTML = (ch) => `<img src="${ch.img}" alt="${ch.name}"${FACE[ch.id] ? ` class="face" data-ch="${ch.id}"` : ""}>`;
+  const portraitHTML = (ch) => `<img src="${ch.img}" alt="${ch.name}"${(FACE[ch.id] && !BD.chibi()) ? ` class="face" data-ch="${ch.id}"` : ""}>`;
   function renderPicker() {
     const box = $("picker"); box.innerHTML = "";
     BD.CHARS.forEach(ch => {
@@ -235,7 +235,7 @@
     M.endAt = M.goAt + dur * 1000; phase = "count";
     $("app").dataset.screen = "vs"; $("lobby").hidden = true; $("vs").hidden = false; ["result", "decree", "how"].forEach(i => $(i).hidden = true);
     $("vs").style.setProperty("--c", ch.color);
-    $("pImg").src = ch.img; $("pImg").alt = ch.name; $("pImg").classList.toggle("face", !!FACE[ch.id]); $("pImg").dataset.ch = ch.id;
+    $("pImg").src = ch.img; $("pImg").alt = ch.name; $("pImg").classList.toggle("face", !!(FACE[ch.id] && !BD.chibi())); $("pImg").dataset.ch = ch.id;
     $("pName").textContent = myName(); $("pChar").textContent = ch.name; $("tMe").textContent = myName();
     $("abName").textContent = $("abNameM").textContent = ch.ability.name; ["abGlyph", "abGlyphM"].forEach(i => $(i).textContent = ch.ability.icon);
     $("bubble").classList.remove("on"); $("toasts").innerHTML = ""; $("incoming").hidden = true; $("oSent").textContent = ""; $("timer").classList.remove("low");
@@ -399,6 +399,7 @@
     $("startBtn").addEventListener("click", startMatch);
     $("leaveRoom").addEventListener("click", () => leaveRoom());
     $("howBtn").addEventListener("click", () => { $("how").hidden = false; }); $("howClose").addEventListener("click", () => { $("how").hidden = true; });
+    { const ab = $("artBtn"); if (ab) { ab.textContent = "Art: " + (BD.chibi() ? "Chibi" : "Classic"); ab.addEventListener("click", () => { const st = Settings(); if (!st) return; st.set("art", BD.chibi() ? "classic" : "chibi"); location.reload(); }); } }
     $("muteBtn").addEventListener("click", () => { const s = Settings(); if (!s) return; s.set("muted", !s.get("muted")); try { window.VN_AUDIO.applySettings(); } catch (e) { /* ignore */ } muteSync(); });
     $("leaveBtn").addEventListener("click", leaveMatch);
     $("rematchBtn").addEventListener("click", requestRematch); $("lobbyBtn").addEventListener("click", toLobby);

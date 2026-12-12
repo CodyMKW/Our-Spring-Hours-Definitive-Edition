@@ -26,6 +26,15 @@ window.VN_DATA = (function () {
     minion:    { name: "The Hollow",       color: "#8a8a98", img: "assets/characters/minion.webp",    h: 60 },
     aiboss:    { name: "CORTEX-9",            color: "#4fd0ff", img: "assets/characters/aiboss.webp",    h: 46 },
   };
+  /* Art style (Options -> Character art). `img`/`h` follow the setting; classicImg/classicH always give the original sprite
+     (the keepsake cards crop faces from those). Chibi busts live in assets/characters_chibi/ and are square, so they get their own height. */
+  const chibiOn = () => { try { return window.VN_CORE.Settings.get("art") === "chibi"; } catch (e) { return false; } };
+  Object.keys(CHARACTERS).forEach(k => {
+    const c = CHARACTERS[k], img = c.img, h = c.h; c.classicImg = img; c.classicH = h;
+    Object.defineProperty(c, "img", { enumerable: true, get() { return chibiOn() ? "assets/characters_chibi/" + k + ".webp" : img; } });
+    Object.defineProperty(c, "h", { enumerable: true, get() { return chibiOn() ? 50 : h; } });
+  });
+
 
   // `name` is shown in the Memories gallery. Backgrounds unlock when first seen.
   const BACKGROUNDS = {

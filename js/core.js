@@ -45,6 +45,7 @@
       toasts: true,        // "Uraraka will remember that."
       skipUnread: false,   // let Skip run through text you've never read
       kenBurns: !reduced,  // slow background drift
+      art: "classic",      // character art: "classic" or "chibi" (also used by Blossom Drop)
     },
     data: null,
     listeners: [],
