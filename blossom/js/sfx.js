@@ -11,7 +11,7 @@
   "use strict";
   let ctx = null, master = null;
   const S = () => { try { return window.VN_CORE.Settings; } catch (e) { return null; } };
-  const vol = () => { const s = S(); if (!s) return 0.7; return s.get("muted") ? 0 : s.get("sfx"); };
+  const vol = () => { if (BD.sfx && BD.sfx.hush) return 0; const s = S(); if (!s) return 0.7; return s.get("muted") ? 0 : s.get("sfx"); };
   const PENT = [0, 2, 4, 7, 9];                    // pentatonic steps so merges always sound pleasant
   const hz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
 

@@ -20,6 +20,8 @@
      fin     {score}                   time is up, here's my final score
      rematch {}                        I'd like to play again
      leave   {}                        I'm leaving the room
+
+   "Play the CPU" uses the same messages: cpu.js plays a hidden BD.Game and fakes the link (see cpu.js for the difficulty table).
    ========================================================================== */
 (function (BD) {
   "use strict";
@@ -143,8 +145,8 @@
   function setMsg(text, cls, id) { const n = $(id || "netMsg"); n.textContent = text || ""; n.className = "net-msg" + (cls ? " " + cls : ""); }
   function showStep(room) { $("stepStart").hidden = room; $("stepRoom").hidden = !room; }
   function tab(which) {
-    $("tabHost").classList.toggle("on", which === "host"); $("tabJoin").classList.toggle("on", which === "join");
-    $("paneHost").hidden = which !== "host"; $("paneJoin").hidden = which !== "join"; setMsg("");
+    $("tabHost").classList.toggle("on", which === "host"); $("tabJoin").classList.toggle("on", which === "join"); $("tabCpu").classList.toggle("on", which === "cpu");
+    $("paneHost").hidden = which !== "host"; $("paneJoin").hidden = which !== "join"; $("paneCpu").hidden = which !== "cpu"; setMsg("");
     if (which === "join") $("codeIn").focus();
   }
   function resetLink() { if (link) { const l = link; link = null; try { l.close(); } catch (e) { /* ignore */ } } role = ""; opp = { name: "", char: "", ready: false }; }
@@ -221,6 +223,23 @@
     }
   }
 
+  /* ------------------------------------------------------------ play the CPU (see cpu.js) */
+  const cpuName = (lv) => "CPU · " + (lv <= 2 ? "Easy" : lv <= 5 ? "Normal" : lv <= 7 ? "Hard" : "Insane");
+  function startCpu() {
+    if (!BD.CPU) return; BD.sfx.init(); BD.sfx.click();
+    const lv = prof.cpuLevel || 5, pick = $("cpuRival").value, rid = pick === "random" ? BD.CHARS[(Math.random() * BD.CHARS.length) | 0].id : pick;
+    prof.cpuRival = pick; saveProf(); resetLink();
+    link = BD.CPU.create({ level: lv, char: rid, deliver: (m) => { if (link && link.cpu) onMsg(m); } });
+    role = "host"; opp = { name: cpuName(lv), char: rid, ready: true };            // role "host" so rematch works exactly like online
+    startMatch();
+  }
+  function renderCpuPane() {
+    const sel = $("cpuRival"); sel.innerHTML = "";
+    const o = (v, t) => { const e = document.createElement("option"); e.value = v; e.textContent = t; sel.appendChild(e); };
+    o("random", "Random rival"); BD.CHARS.forEach(c => o(c.id, c.name)); sel.value = BD.CHAR[prof.cpuRival] ? prof.cpuRival : "random";
+    const lv = prof.cpuLevel || 5; document.querySelectorAll("#cpuDiff .tab").forEach(b => b.classList.toggle("on", +b.dataset.lv === lv));
+  }
+
   /* ------------------------------------------------------------ match lifecycle */
   function startMatch() {
     if (role !== "host" || !link || !link.isOpen || !opp.ready) return;
@@ -232,7 +251,7 @@
     BD.sfx.init(); BD.sfx.click();
     const ch = BD.CHAR[selected];
     M = { seed, dur, goAt: performance.now() + COUNTDOWN_MS, endAt: 0, myOver: false, oppOver: false, myFin: false, oppFin: false, oppScore: 0, oppMeter: 0, incoming: [], settleTimer: 0, rematchMe: false, rematchOpp: false, over: null, sentTotal: 0, cdShown: -1 };
-    M.endAt = M.goAt + dur * 1000; phase = "count";
+    M.endAt = M.goAt + dur * 1000; phase = "count"; M.cpu = !!(link && link.cpu); if (M.cpu) link.begin(seed, M.goAt, M.endAt);
     $("app").dataset.screen = "vs"; $("lobby").hidden = true; $("vs").hidden = false; ["result", "decree", "how"].forEach(i => $(i).hidden = true);
     $("vs").style.setProperty("--c", ch.color);
     $("pImg").src = ch.img; $("pImg").alt = ch.name; $("pImg").classList.toggle("face", !!(FACE[ch.id] && !BD.chibi())); $("pImg").dataset.ch = ch.id;
@@ -286,7 +305,7 @@
     }
     phase = "result"; M.result = res;
     if (game && game.state !== "over") game.state = "done";
-    if (res === "win") prof.wins++; else if (res === "lose") prof.losses++; else prof.draws++; saveProf();
+    if (!M.cpu) { if (res === "win") prof.wins++; else if (res === "lose") prof.losses++; else prof.draws++; saveProf(); }
     $("rWhy").textContent = reason; const t = $("rTitle"); t.textContent = res === "win" ? "You win!" : res === "lose" ? "You lose" : "It's a draw"; t.className = res === "win" ? "win" : "";
     $("rMe").querySelector("b").textContent = my.toLocaleString(); $("rMe").querySelector("span").textContent = myName();
     $("rOpp").querySelector("b").textContent = forfeit ? "—" : their.toLocaleString(); $("rOpp").querySelector("span").textContent = opp.name || "Rival";
@@ -303,6 +322,7 @@
     maybeRematch();
   }
   function toLobby() {
+    if (M && M.cpu) { resetLink(); showStep(false); }
     $("result").hidden = true; phase = "lobby"; $("app").dataset.screen = "lobby"; $("vs").hidden = true; $("lobby").hidden = false;
     if (link && !link.isOpen) resetLink();
     if (!link) showStep(false);
@@ -377,7 +397,7 @@
       if (left <= 0 && !M.myFin && !M.myOver && !M.oppOver) { M.myFin = true; if (game.state !== "over") game.state = "done"; link && link.send({ t: "fin", score: game.score }); if (M.oppFin) settleSoon(0); else settleSoon(3500); }
       if (link && now - lastRx > DEAD_AIR_MS) onPeerGone("Connection lost.");
     }
-    if ((phase === "play" || phase === "count") && link && link.isOpen && now - lastSnap >= SNAP_MS) {
+    if ((phase === "play" || phase === "count") && link && link.isOpen && !link.cpu && now - lastSnap >= SNAP_MS) {
       lastSnap = now;
       link.send({ t: "snap", o: game.snapshot(), sc: game.score, mt: Math.round(game.meter), h: game.held || 0, px: Math.round(game.pointerX), w: Math.round(game.warn * 10) / 10 });
     }
@@ -390,6 +410,8 @@
     $("nameIn").addEventListener("input", () => { prof.name = cleanName($("nameIn").value); saveProf(); renderRoom(); });
     $("nameIn").addEventListener("change", sendHello);
     $("nameIn").addEventListener("blur", sendHello);
+    $("tabCpu").addEventListener("click", () => tab("cpu")); $("cpuBtn").addEventListener("click", startCpu);
+    document.querySelectorAll("#cpuDiff .tab").forEach(b => b.addEventListener("click", () => { prof.cpuLevel = +b.dataset.lv; saveProf(); renderCpuPane(); }));
     $("tabHost").addEventListener("click", () => tab("host")); $("tabJoin").addEventListener("click", () => tab("join"));
     $("hostBtn").addEventListener("click", hostRoom); $("joinBtn").addEventListener("click", joinRoom);
     $("codeIn").addEventListener("input", () => { const c = $("codeIn"); c.value = BD.Net.clean(c.value); });
@@ -432,6 +454,7 @@
       drawPetals(dt);
       if (!$("vs").hidden && game) {
         tickMatch(now);
+        if (link && link.cpu && (phase === "play" || phase === "count")) link.update(dt, now);
         game.update(dt); game.render(t);
         if (mirror && mirror.frameCache) { mirror.update(dt); mirror.render(t); }
         updateHud(dt, now);
@@ -442,7 +465,7 @@
 
   /* ------------------------------------------------------------ boot */
   petalSize(); petals = Array.from({ length: Math.min(46, Math.round(innerWidth / 30)) }, () => newPetal(true));
-  wire(); muteSync(); renderPicker(); renderInfo(); renderRoom(); backdrop(BD.CHAR[selected].bg);
+  wire(); muteSync(); renderCpuPane(); renderPicker(); renderInfo(); renderRoom(); backdrop(BD.CHAR[selected].bg);
   if (!BD.Net.available()) setMsg("The PeerJS library didn't load, so online play isn't available right now.", "err");
   const joinParam = (new URLSearchParams(location.search).get("join") || "");
   if (joinParam) { tab("join"); $("codeIn").value = BD.Net.clean(joinParam); setMsg("Invite code filled in — add your name and press Join.", "ok"); }

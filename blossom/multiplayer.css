@@ -123,3 +123,7 @@ input[type="text"]::placeholder { color: rgba(255, 255, 255, .3); }
   .room-code { font-size: 38px; }
   .vs-top .t-name { max-width: 70px; font-size: 12px; }
 }
+
+#cpuRival { width: 100%; margin-top: 6px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(10, 2, 20, .45); color: var(--cream); font: 800 16px var(--display); outline: none; }
+#cpuRival option { color: #222; }
+#cpuDiff { margin-bottom: 2px; }

@@ -38,10 +38,11 @@
       <div class="lobby-card card" id="netCard">
         <!-- not connected -->
         <div id="stepStart">
-          <h3>Play a friend</h3>
+          <h3>Play a friend or the CPU</h3>
           <div class="tabs" role="tablist">
             <button class="tab on" id="tabHost" type="button" role="tab">Host a room</button>
             <button class="tab" id="tabJoin" type="button" role="tab">Join a room</button>
+            <button class="tab" id="tabCpu" type="button" role="tab">Play the CPU</button>
           </div>
           <div id="paneHost" class="pane">
             <p class="muted">Create a room, then send your friend the code or link.</p>
@@ -53,6 +54,14 @@
               <input id="codeIn" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
               <button class="cta" id="joinBtn" type="button"><span>Join</span></button>
             </div>
+          </div>
+          <div id="paneCpu" class="pane" hidden>
+            <p class="muted">Nobody around? Play a CPU rival: same jar, same stones, same clock.</p>
+            <div class="tabs" id="cpuDiff" role="radiogroup" aria-label="CPU difficulty">
+              <button class="tab" type="button" data-lv="2">Easy</button><button class="tab on" type="button" data-lv="5">Normal</button><button class="tab" type="button" data-lv="7">Hard</button><button class="tab" type="button" data-lv="10">Insane</button>
+            </div>
+            <label class="name-field">Rival <select id="cpuRival"></select></label>
+            <button class="cta" id="cpuBtn" type="button"><span>Start match</span></button>
           </div>
           <p class="net-msg" id="netMsg" role="status"></p>
         </div>
@@ -187,6 +196,7 @@
 <script src="js/sfx.js"></script>
 <script src="js/game.js"></script>
 <script src="js/net.js"></script>
+<script src="js/cpu.js"></script>
 <script src="js/versus.js"></script>
 <script>if (location.protocol !== "file:") document.getElementById("backLink").href = "./";</script>
 </body>
