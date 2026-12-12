@@ -1,0 +1,83 @@
+# Builds the standalone Blossom Drop 3DS game (3ds/bd/) into BlossomDrop.3dsx + an installable CIA and publishes it to the "blossom-3ds-latest" release.
+name: Build Blossom Drop (3DS)
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+  push:
+    paths: ["3ds/bd/**", "3ds/source/plat_3ds.c", "3ds/source/ui.c", "3ds/source/common.c", "3ds/source/synth.*", "3ds/source/plat.h", "3ds/source/game.h", "3ds/assets/orbs/**", "3ds/tools/build_bd_assets.py", "assets/blossom/**", ".github/workflows/build-blossom-3ds.yml"]
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: Pictures, banner, chime and icon
+        run: python3 3ds/tools/build_bd_assets.py 3ds/build/bd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bd-assets
+          path: |
+            3ds/build/bd/gfx/*.png
+            3ds/build/bd/banner.png
+            3ds/build/bd/banner.wav
+            3ds/build/bd/icon.png
+  build:
+    needs: assets
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bd-assets, path: assets-dl }
+      - name: Install 3DS libraries
+        run: |
+          dkp-pacman -Syu --noconfirm
+          dkp-pacman -S --noconfirm 3ds-dev
+      - name: Place assets + convert pictures to 3DS textures
+        run: |
+          mkdir -p 3ds/bd/romfs/gfx
+          cp "$(find assets-dl -name icon.png | head -1)" 3ds/bd/icon.png
+          for f in $(find assets-dl -path '*gfx*' -name '*.png'); do
+            n=$(basename "$f" .png)
+            case "$n" in bg_*) fmt=rgb565;; *) fmt=rgba8888;; esac
+            tex3ds -f $fmt -z auto -o 3ds/bd/romfs/gfx/$n.t3x "$f"
+          done
+          ls 3ds/bd/romfs/gfx | wc -l
+      - name: Build
+        working-directory: 3ds/bd
+        run: make -j2
+      - name: Build the installable CIA (HOME menu icon, logo banner + chime)
+        working-directory: 3ds/bd
+        run: |
+          set -e
+          command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)
+          mkdir -p tools-dl && cd tools-dl
+          curl -fsSL -o makerom.zip "https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip"
+          curl -fsSL -o bannertool.zip "https://github.com/diasurgical/bannertool/releases/download/1.2.0/bannertool.zip"
+          unzip -oq makerom.zip -d mr; unzip -oq bannertool.zip -d bt
+          MAKEROM=$(find mr -type f -name 'makerom*' ! -name '*.zip' ! -name '*.exe' | head -1)
+          BANNERTOOL=$(find bt -type f -path '*linux-x86_64*' -name bannertool | head -1)
+          MAKEROM=$(pwd)/$MAKEROM; BANNERTOOL=$(pwd)/$BANNERTOOL; chmod +x "$MAKEROM" "$BANNERTOOL"; cd ..
+          BPNG=$(find ../../assets-dl -name banner.png | head -1); BWAV=$(find ../../assets-dl -name banner.wav | head -1)
+          "$BANNERTOOL" makebanner -i "$BPNG" -a "$BWAV" -o banner.bnr
+          "$MAKEROM" -f cia -o BlossomDrop.cia -elf BlossomDrop.elf -rsf app.rsf -icon BlossomDrop.smdh -banner banner.bnr -exefslogo -target t -major 1 -minor 0 -micro 0
+          ls -l BlossomDrop.cia
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlossomDrop-3ds
+          path: |
+            3ds/bd/BlossomDrop.3dsx
+            3ds/bd/BlossomDrop.cia
+            3ds/bd/BlossomDrop.smdh
+      - name: Publish to the "blossom-3ds-latest" release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: blossom-3ds-latest
+          name: Blossom Drop 3DS (latest)
+          prerelease: true
+          body: "Automatic build of the standalone Blossom Drop for the 3DS. Install BlossomDrop.cia with FBI, or copy BlossomDrop.3dsx to the `3ds/` folder on your SD card. See 3ds/bd/README.md."
+          files: |
+            3ds/bd/BlossomDrop.3dsx
+            3ds/bd/BlossomDrop.cia

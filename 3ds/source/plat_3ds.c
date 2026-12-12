@@ -13,7 +13,10 @@
 static C3D_RenderTarget *tgt[2]; static int cur;
 static Input in; static C2D_TextBuf tbuf, mbuf;
 static bool audio_ok; static float vol_music = 0.7f, vol_sfx = 0.8f;
-static const char *SAVE_DIR = "sdmc:/3ds/OurSpringHours";
+#ifndef OSH_DIR
+#define OSH_DIR "OurSpringHours"
+#endif
+static const char *SAVE_DIR = "sdmc:/3ds/" OSH_DIR;
 
 static void flush_dead(void);
 struct Img { C2D_SpriteSheet sheet; C2D_Image img; int w, h; };
@@ -24,7 +27,7 @@ uint64_t plat_time_ms(void) { return osGetTime(); }
 
 /* boot.log: a few progress lines so a crash on launch can be located (SD:/3ds/OurSpringHours/boot.log, rewritten each start) */
 static void bootlog(const char *msg) {
-    static bool first = true; FILE *f = fopen("sdmc:/3ds/OurSpringHours/boot.log", first ? "wb" : "ab"); first = false;
+    static bool first = true; FILE *f = fopen("sdmc:/3ds/" OSH_DIR "/boot.log", first ? "wb" : "ab"); first = false;
     if (f) { fprintf(f, "%s\n", msg); fclose(f); }
 }
 bool plat_init(int argc, char **argv) {

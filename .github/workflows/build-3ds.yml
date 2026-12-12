@@ -6,7 +6,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    paths: ["3ds/**", "assets/**", "js/**", ".github/workflows/build-3ds.yml"]
+    paths: ["3ds/**", "!3ds/bd/**", "assets/**", "js/**", ".github/workflows/build-3ds.yml"]
 jobs:
   assets:
     runs-on: ubuntu-latest

@@ -1,0 +1,53 @@
+# Blossom Drop (standalone 3DS game)
+
+A full game of its own, built from the Blossom Drop minigame of *Our Spring Hours — Definitive Edition*. Same jar, same ten-orb
+merge chain and the same fourteen characters (now in their chibi art), but with a title screen, a CPU rival you watch playing
+live on the top screen, and its own HOME-menu icon / banner / chime. It shares no save data or code path with the visual novel.
+
+Install: download `BlossomDrop.cia` from the **blossom-3ds-latest** release and install it with FBI (or copy `BlossomDrop.3dsx` to `sdmc:/3ds/`).
+Saves live in `sdmc:/3ds/BlossomDrop/` (`bd_save.txt`, `bd_cfg.txt`; `boot.log` is rewritten on each start).
+
+## Modes
+| Mode | What it is |
+|---|---|
+| Story Mode | Pick a hero and fight 8 CPU rivals in a row, each tougher (CPU level 1, 2, 3, 4, 5, 6, 8, 10). Winning a stage unlocks the next and saves progress. Rivals: Uraraka, Joseph, Falcon, Cementoss, Maki, Light, All For One, CORTEX-9 (if you are one of them, a stand-in rival takes the slot). |
+| Versus CPU | One match against any rival, Easy / Normal / Hard / Insane (CPU level 2 / 5 / 7 / 10). |
+| Endless | The classic solo jar — play until it overflows. |
+| Characters | Browse all 14 characters, their powers and how to unlock them. |
+| Records | Best scores and totals, best score per character. |
+| Options | Music / SFX volume, erase save. |
+| How to Play | Short illustrated guide. |
+
+## Matches
+* Two jars: yours on the bottom screen, the rival's on the top screen. **120 s**; higher score wins when time is up, or the first jar to overflow loses.
+* **Stones.** Combos and big merges send grey stones into the rival's jar (x2 combo -> 1 ... capped 4; Tomato+ -> tier-5 stones, a Cherry Tree +6; max 8 per merge). They arrive after a 1.6 s warning (shown on the jar). Merging while stones are incoming **cancels** them first.
+* **Power.** Every merge charges the meter; at 100 use the character's power (tap the button / X / Y). The CPU uses powers too.
+* Controls: touch the jar to aim and release to drop, or D-pad + A. START pauses.
+
+## Unlocks (no visual novel needed)
+Cody, Uraraka, Joseph start unlocked.
+| Character | Condition |
+|---|---|
+| Falcon | Clear Story stage 2 |
+| Cementoss | Clear Story stage 3 |
+| Maki | Clear Story stage 4 |
+| Light Yagami | Clear Story stage 5 and grow a Wish Charm (tier 8) in one game |
+| Tomura Shigaraki | Clear Story stage 6 and land a 4-chain combo |
+| All For One | Clear Story stage 8 |
+| Big Bird | Score 4,000 in one game |
+| Lady Nagant | Grow a Lantern (tier 7) in one game |
+| Mr Tim | Score 8,000 in one game |
+| The Hollow | Grow a Moon (tier 9) in one game |
+| CORTEX-9 | Clear Story stage 8 and score 12,000 in one game |
+
+## CPU player (`bd_game.c`, `cpu_ai`)
+Each level has: `react` (seconds between pieces), `noise` (score noise when choosing a column), `jitter` (aim error in jar units),
+`speed` (how fast it slides), `blunder` (chance of a random drop) and `abdelay` (how long it sits on a full meter before using the power; it fires sooner when its jar is dangerously high).
+It scores 26 candidate columns by where the piece would land: lower is better, touching a same-tier orb is a big bonus, landing on a smaller orb or near the line is penalised, big pieces prefer the walls.
+
+## Build
+* Assets: `python3 3ds/tools/build_bd_assets.py [OUT]` -> pictures (orbs, chibi busts `chb_<id>` 192 px, thumbs `chs_<id>` 56 px, backgrounds, logo), `banner.png` (logo only, transparent), `banner.wav` (own 2.4 s chime), `icon.png` (48x48 from `assets/blossom/icon.jpg`).
+* 3DS: `cd 3ds/bd && make` (devkitARM, after converting the PNGs to `romfs/gfx/*.t3x` with `tex3ds`). CI: `.github/workflows/build-blossom-3ds.yml`. Sources: `3ds/bd/source/{bd_main.c,bd_game.c}` + the shared `3ds/source/{plat_3ds.c,ui.c,common.c,synth.c}`. Title id `0xF7A02`, product code `CTR-H-BLDR`.
+* Desktop test harness: `sh 3ds/tools/build_bd_sdl.sh`, then e.g.
+  `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy 3ds/build/bd_sdl --romfs 3ds/bd/romfs --gfx 3ds/build/bd/gfx --save /tmp/bdsave --script "w250,a,w20,shot:/tmp/a.png,quit"`
+  (`--script` keys: a b x y l r start select up down left right, `wN` wait N frames, `tX:Y` touch, `shot:PATH`.) Test env hooks (desktop only): `BD_SECS=5` shortens matches, `BD_UNLOCK_ALL=1` unlocks everyone.

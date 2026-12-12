@@ -5,3 +5,5 @@ romfs/story.js
 *.smdh
 *.elf
 build_3ds/
+bd/romfs/gfx/
+bd/build_3ds/
