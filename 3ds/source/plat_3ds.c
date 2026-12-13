@@ -203,7 +203,7 @@ static void mii_name(const void *mii, char *out, int cap) {   /* Mii name: 10 UT
 }
 bool plat_net_up(void) { static bool ok; static bool tried; if (!tried) { tried = true; ok = R_SUCCEEDED(acInit()); } u32 st = 0; if (!ok) return false; return R_SUCCEEDED(ACU_GetWifiStatus(&st)) && st != 0; }
 int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max) {
-    static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(frdInit()); }
+    static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(frdInit(false)); }
     if (!okinit) return -1;
     FriendKey me; memset(&me, 0, sizeof me);
     if (R_FAILED(FRD_GetMyFriendKey(&me))) return -1;
