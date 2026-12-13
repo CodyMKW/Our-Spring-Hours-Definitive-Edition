@@ -228,7 +228,7 @@ int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max)
     }
     return cnt;
 }
-int plat_http_code;
+int plat_http_code; char plat_http_dbg[64];
 int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
     static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(httpcInit(0x4000)); }
     plat_http_code = 0; memset(out, 0, (size_t)cap);
@@ -239,15 +239,20 @@ int plat_http_post(const char *url, const char *body, int blen, char *out, int c
     httpcAddRequestHeaderField(&c, "User-Agent", "BlossomDrop-3DS/1");
     httpcAddRequestHeaderField(&c, "Content-Type", "text/plain");
     httpcAddPostDataRaw(&c, (const u32 *)body, (u32)blen);
-    int ret = -5;
-    if (R_SUCCEEDED(httpcBeginRequest(&c))) {
-        u32 code = 0; httpcGetResponseStatusCode(&c, &code); plat_http_code = (int)code;
-        if (code == 200) {
-            u32 got = 0; (void)httpcDownloadData(&c, (u8 *)out, (u32)(cap - 1), &got);
+    int ret = -5; plat_http_dbg[0] = 0;
+    Result rb = httpcBeginRequest(&c), rs = -1, rd = -1; u32 code = 0;
+    if (R_SUCCEEDED(rb)) {
+        rs = httpcGetResponseStatusCode(&c, &code);
+        if (R_FAILED(rs)) { code = 0; rs = httpcGetResponseStatusCodeTimeout(&c, &code, 15000000000ULL); }
+        plat_http_code = R_SUCCEEDED(rs) ? (int)code : 0;
+        if (R_SUCCEEDED(rs) && code == 200) {
+            u32 got = 0; rd = httpcDownloadData(&c, (u8 *)out, (u32)(cap - 1), &got);
             out[cap - 1] = 0; ret = (int)strlen(out);   /* measure the buffer ourselves: 'got' proved unreliable */
             if (ret == 0) ret = -5;
-        } else ret = -(int)code;   /* e.g. -404, -500 */
+        } else if (R_SUCCEEDED(rs)) ret = -(int)code;   /* e.g. -404, -500 */
+        else ret = -8;
     }
+    snprintf(plat_http_dbg, sizeof plat_http_dbg, "begin %08lX status %08lX dl %08lX", (unsigned long)rb, (unsigned long)rs, (unsigned long)rd);
     httpcCloseContext(&c);
     return ret;
 }

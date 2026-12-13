@@ -108,7 +108,7 @@ static void worker(void *arg) {
         if (n > 0) { fails = 0; tick++; polls++; parse(resp); }
         else {
             fails++; char b[96];
-            if (n == -3) snprintf(b, sizeof b, "network service unavailable"); else if (n == -4 || n == -5) snprintf(b, sizeof b, "can't reach the relay (%s)", fails > 2 ? "check Wi-Fi / online.txt" : "retrying"); else if (n == -6) snprintf(b, sizeof b, "reply is not from the relay hub (HTTP %d, see Info)", plat_http_code); else snprintf(b, sizeof b, "relay answered HTTP %d", -n);
+            if (n == -8) snprintf(b, sizeof b, "no HTTP status from the relay (see Info)"); else if (n == -3) snprintf(b, sizeof b, "network service unavailable"); else if (n == -4 || n == -5) snprintf(b, sizeof b, "can't reach the relay (%s)", fails > 2 ? "check Wi-Fi / online.txt" : "retrying"); else if (n == -6) snprintf(b, sizeof b, "reply is not from the relay hub (HTTP %d, see Info)", plat_http_code); else snprintf(b, sizeof b, "relay answered HTTP %d", -n);
             plat_net_lock(); snprintf(err, sizeof err, "%s", b); if (fails >= 3) st = NS_ERROR; plat_net_unlock();
         }
         int target = selfSt == 1 ? 110 : (fails ? 2500 : 1400);

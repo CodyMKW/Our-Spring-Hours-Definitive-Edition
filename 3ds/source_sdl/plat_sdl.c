@@ -232,7 +232,7 @@ int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max)
     while (tok && n < max) { out[n].pid = (unsigned)atoi(tok); const char *c = strchr(tok, ':'); snprintf(out[n].name, 24, "%s", c ? c + 1 : "Friend"); n++; tok = strtok(NULL, ","); }
     free(cp); return n;
 }
-int plat_http_code;
+int plat_http_code; char plat_http_dbg[64];
 int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
     char path[64]; snprintf(path, sizeof path, "/tmp/bd_post_%d.txt", (int)getpid());
     FILE *f = fopen(path, "wb"); if (!f) return -4; fwrite(body, 1, blen, f); fclose(f);

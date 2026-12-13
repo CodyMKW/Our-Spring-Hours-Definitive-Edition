@@ -427,7 +427,7 @@ static void info_screen(void) {
         if (net_friend_count() >= 0) snprintf(b, 200, "3DS friend list: %d friends   |   you are %s (id %u)", net_friend_count(), net_my_name(), net_my_pid()); else snprintf(b, 200, "3DS friend list: unavailable   |   guest id %u", net_my_pid());
         ui_text_box(34, 142, 332, 12, RGB(255, 230, 240), b, 2);
         snprintf(b, 200, "Last message: %s", net_err()[0] ? net_err() : "none"); ui_text_box(34, 168, 332, 12, net_err()[0] ? RGB(255, 170, 170) : RGB(190, 255, 210), b, 2);
-        snprintf(b, 200, "HTTP %d, %d bytes: %s", plat_http_code, net_last_len() > 0 ? net_last_len() : 0, net_last_reply()[0] ? net_last_reply() : "-"); ui_text_box(34, 192, 332, 11, RGB(200, 190, 230), b, 2);
+        snprintf(b, 200, "HTTP %d, %d bytes: %s", plat_http_code, net_last_len() > 0 ? net_last_len() : 0, net_last_reply()[0] ? net_last_reply() : "-"); ui_text_box(34, 192, 332, 11, RGB(200, 190, 230), b, 2); ui_text_box(34, 206, 332, 11, RGB(200, 190, 230), plat_http_dbg, 1);
         plat_target(1); ui_bg_bottom(ui_time);
         ui_text_box(20, 20, 280, 13, RGB(255, 238, 246), "Friends only see you when you are both on each other's 3DS friend list and both have Blossom Drop open here. Set a different relay in sdmc:/3ds/BlossomDrop/online.txt (one line: the URL).", 8);
         ui_card(100, 196, 120, 34, 12, RGBA(255, 255, 255, 60)); plat_text(160, 203, 16, RGB(255, 238, 246), T_CENTER, "Back");
