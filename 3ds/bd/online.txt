@@ -1,1 +1,1 @@
-https://bdonlinerelay.codymkw.workers.dev/
+http://bdonlinerelay.codymkw.workers.dev/

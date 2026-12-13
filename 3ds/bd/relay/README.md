@@ -56,3 +56,6 @@ Wrangler is the easier path because of the Durable Object migration (`new_sqlite
 
 ## Status page
 `GET /` shows a live page (online players with their characters, live matches with timers, recent activity feed, relay numbers: challenges, accept rate, finished matches, peak online, uptime). It reads `GET /api/status` (JSON) every 3 s. Only names and characters are exposed; friend ids and secret keys never leave the hub. Counters live in the Durable Object's memory, so they reset when it restarts.
+
+## Why the game uses `http://` (not https)
+The 3DS's SSL library rejects Cloudflare's certificates (Info screen shows `status D8A0A03C` = "failed to verify the HTTPS server's TLS certificate", even with verification switched off). workers.dev answers plain `http://` just fine, so the game's default relay URL is `http://bdonlinerelay.codymkw.workers.dev/`. Browsers and the status page still use https. Data on the wire is only names, character numbers and match state.
