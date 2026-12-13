@@ -32,3 +32,11 @@ t += 50000; call(R1, t); r = call(R2, t); assert.deepEqual(r.o, ["501|Ann|0|0"])
 // bad input
 assert.equal(call({ p: "x", k: "short" }).E, "bad request");
 console.log("relay hub: all tests passed");
+// status page data
+{ const g = new Hub(); let n = 5000; const c = (o) => { const l = []; for (const k of Object.keys(o)) { if (k === "m") for (const m of o.m) l.push("m=" + m); else l.push(k + "=" + o[k]); } return g.handle(l.join("\n"), n); };
+  const a = { p: "1", k: "aaaaaaaa", n: "Ann", c: 1, s: 0, f: "2" }, b = { p: "2", k: "bbbbbbbb", n: "Ben", c: 2, s: 0, f: "1" };
+  c(a); c(b); c({ ...a, m: ["2|ch|1"] }); c({ ...b, m: ["1|ok|2"] }); c({ ...a, s: 1, m: ["2|go|9|1"] }); c({ ...b, s: 1, m: ["1|sn|x"] });
+  let s = g.status(n); assert.equal(s.online, 2); assert.equal(s.matches.length, 1); assert.equal(s.players.filter(p => p.state === "playing").length, 2); assert.equal(s.stats.challenges, 1); assert.equal(s.stats.matches, 1);
+  assert.ok(!JSON.stringify(s).includes("aaaaaaaa"), "keys are never exposed"); assert.ok(!("pid" in s.players[0]));
+  c({ ...a, m: ["2|fn|5"] }); s = g.status(n); assert.equal(s.matches.length, 0); assert.equal(s.stats.finished, 1);
+  n += 30000; s = g.status(n); assert.equal(s.online, 0, "everyone timed out"); console.log("status page data: ok"); }

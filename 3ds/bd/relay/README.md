@@ -7,7 +7,8 @@ It never sees anything but friend ids, names, character numbers and match messag
 | file | what |
 |---|---|
 | `hub.js` | all the logic (pure JS): presence, mutual-friend rule, room codes, message queues, snapshot coalescing, anti-spoof key |
-| `worker-single.js` | hub.js + worker.js in one file (regenerate if you edit them) |
+| `page.js` | the public status page (HTML) served at `/` |
+| `worker-single.js` | hub.js + page.js + worker.js in one file (regenerate with `node build-single.js`) |
 | `worker.js` | Cloudflare Worker + Durable Object wrapper (one global hub) |
 | `wrangler.toml` | Worker config (Durable Object `BlossomHub`, binding `HUB`) |
 | `server.js` | run the same hub locally: `node server.js [port]` (default 8787) |
@@ -52,3 +53,6 @@ Env vars (desktop only): `BD_PID`, `BD_NAME`, `BD_FRIENDS=id:Name,…`, `BD_KBD`
 1. Workers & Pages -> Create -> Worker, name it `bdonlinerelay`, paste `worker-single.js`, Deploy.
 2. Settings -> Bindings -> Add -> **Durable Object**: variable name `HUB`, class `BlossomHub`, (create the class via the migration: Settings -> Durable Objects, or just use `npx wrangler deploy` which does it from `wrangler.toml`).
 Wrangler is the easier path because of the Durable Object migration (`new_sqlite_classes`).
+
+## Status page
+`GET /` shows a live page (online players with their characters, live matches with timers, recent activity feed, relay numbers: challenges, accept rate, finished matches, peak online, uptime). It reads `GET /api/status` (JSON) every 3 s. Only names and characters are exposed; friend ids and secret keys never leave the hub. Counters live in the Durable Object's memory, so they reset when it restarts.
