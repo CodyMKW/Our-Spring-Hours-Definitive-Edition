@@ -191,9 +191,9 @@ void plat_music(const char *mood) {
 }
 
 /* ===================================================================== online (friends, HTTP, thread, keyboard) */
-static void mii_name(const void *mii, char *out, int cap) {   /* Mii name: 10 UTF-16LE units at byte 0x1A */
-    const u16 *w = (const u16 *)((const u8 *)mii + 0x1A); int o = 0;
-    for (int i = 0; i < 10 && w[i] && o < cap - 4; i++) {
+static void utf16_name(const u16 *w, int units, char *out, int cap) {
+    int o = 0;
+    for (int i = 0; i < units && w[i] && o < cap - 4; i++) {
         u32 c = w[i];
         if (c < 0x80) out[o++] = (char)c;
         else if (c < 0x800) { out[o++] = (char)(0xC0 | (c >> 6)); out[o++] = (char)(0x80 | (c & 63)); }
@@ -201,6 +201,7 @@ static void mii_name(const void *mii, char *out, int cap) {   /* Mii name: 10 UT
     }
     out[o] = 0;
 }
+static void mii_name(const void *mii, char *out, int cap) { utf16_name((const u16 *)((const u8 *)mii + 0x1A), 10, out, cap); }   /* Mii name: 10 UTF-16LE units at byte 0x1A */
 bool plat_net_up(void) { static bool ok; static bool tried; if (!tried) { tried = true; ok = R_SUCCEEDED(acInit()); } u32 st = 0; if (!ok) return false; return R_SUCCEEDED(ACU_GetWifiStatus(&st)) && st != 0; }
 int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max) {
     static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(frdInit(false)); }
@@ -214,11 +215,14 @@ int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max)
     if (R_FAILED(FRD_GetFriendKeyList(keys, &n, 0, (u32)max))) return -1;
     memset(miis, 0, sizeof miis);
     bool haveMii = n > 0 && R_SUCCEEDED(FRD_GetFriendMii(miis, keys, n));
+    static FriendInfo infos[100]; memset(infos, 0, sizeof infos);
+    bool haveInfo = n > 0 && R_SUCCEEDED(FRD_GetFriendInfo(infos, keys, n, false, false));   /* screen names, as shown in the Friend List app */
     int cnt = 0;
     for (u32 i = 0; i < n; i++) {
         if (!keys[i].principalId) continue;
         out[cnt].pid = keys[i].principalId; out[cnt].name[0] = 0;
-        if (haveMii) mii_name(&miis[i], out[cnt].name, 24);
+        if (haveInfo) utf16_name((const u16 *)&infos[i].screenName, 11, out[cnt].name, 24);   /* the friend-list nickname first, then the Mii name */
+        if (!out[cnt].name[0] && haveMii) mii_name(&miis[i], out[cnt].name, 24);
         if (!out[cnt].name[0]) snprintf(out[cnt].name, 24, "Friend %u", (unsigned)keys[i].principalId);
         cnt++;
     }
