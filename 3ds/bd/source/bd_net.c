@@ -103,12 +103,12 @@ static void worker(void *arg) {
         plat_net_lock();   /* sent items leave the queue on success; on failure they stay (flag cleared) */
         { int w = 0; for (int i = 0; i < outN; i++) { if (outq[i].fl && n > 0) continue; outq[i].fl = false; if (w != i) outq[w] = outq[i]; w++; } outN = w; }
         plat_net_unlock();
-        plat_net_lock(); lastLen = n; { int k = 0; for (int i = 0; n > 0 && i < 70 && resp[i]; i++) lastReply[k++] = (resp[i] == '\n' || resp[i] == '\r') ? '/' : resp[i]; lastReply[k] = 0; if (n <= 0) lastReply[0] = 0; } plat_net_unlock();
+        plat_net_lock(); lastLen = n > 0 ? n : -plat_http_code; { int k = 0; for (int i = 0; n > 0 && i < 70 && resp[i]; i++) lastReply[k++] = (resp[i] == '\n' || resp[i] == '\r') ? '/' : resp[i]; lastReply[k] = 0; if (n <= 0) lastReply[0] = 0; } plat_net_unlock();
         if (n > 0 && !(resp[0] == 'H' && resp[1] == '=')) n = -6;   /* 200 OK but not our hub (e.g. a web page): treat as an error */
         if (n > 0) { fails = 0; tick++; polls++; parse(resp); }
         else {
             fails++; char b[96];
-            if (n == -3) snprintf(b, sizeof b, "network service unavailable"); else if (n == -4 || n == -5) snprintf(b, sizeof b, "can't reach the relay (%s)", fails > 2 ? "check Wi-Fi / online.txt" : "retrying"); else if (n == -6) snprintf(b, sizeof b, "reply is not from the relay hub (see Info)"); else snprintf(b, sizeof b, "relay answered HTTP %d", -n);
+            if (n == -3) snprintf(b, sizeof b, "network service unavailable"); else if (n == -4 || n == -5) snprintf(b, sizeof b, "can't reach the relay (%s)", fails > 2 ? "check Wi-Fi / online.txt" : "retrying"); else if (n == -6) snprintf(b, sizeof b, "reply is not from the relay hub (HTTP %d, see Info)", plat_http_code); else snprintf(b, sizeof b, "relay answered HTTP %d", -n);
             plat_net_lock(); snprintf(err, sizeof err, "%s", b); if (fails >= 3) st = NS_ERROR; plat_net_unlock();
         }
         int target = selfSt == 1 ? 110 : (fails ? 2500 : 1400);

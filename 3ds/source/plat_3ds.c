@@ -228,8 +228,10 @@ int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max)
     }
     return cnt;
 }
+int plat_http_code;
 int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
     static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(httpcInit(0x4000)); }
+    plat_http_code = 0; memset(out, 0, (size_t)cap);
     if (!okinit) return -3;
     httpcContext c; if (R_FAILED(httpcOpenContext(&c, HTTPC_METHOD_POST, url, 1))) return -4;
     httpcSetSSLOpt(&c, SSLCOPT_DisableVerify);
@@ -239,10 +241,11 @@ int plat_http_post(const char *url, const char *body, int blen, char *out, int c
     httpcAddPostDataRaw(&c, (const u32 *)body, (u32)blen);
     int ret = -5;
     if (R_SUCCEEDED(httpcBeginRequest(&c))) {
-        u32 code = 0; httpcGetResponseStatusCode(&c, &code);
+        u32 code = 0; httpcGetResponseStatusCode(&c, &code); plat_http_code = (int)code;
         if (code == 200) {
-            u32 got = 0; Result r = httpcDownloadData(&c, (u8 *)out, (u32)(cap - 1), &got);
-            if (R_SUCCEEDED(r) || r == (Result)HTTPC_RESULTCODE_DOWNLOADPENDING) { out[got] = 0; ret = (int)got; }
+            u32 got = 0; (void)httpcDownloadData(&c, (u8 *)out, (u32)(cap - 1), &got);
+            out[cap - 1] = 0; ret = (int)strlen(out);   /* measure the buffer ourselves: 'got' proved unreliable */
+            if (ret == 0) ret = -5;
         } else ret = -(int)code;   /* e.g. -404, -500 */
     }
     httpcCloseContext(&c);

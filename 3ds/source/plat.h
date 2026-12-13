@@ -83,6 +83,7 @@ void plat_log(const char *fmt, ...);
 typedef struct { unsigned pid; char name[24]; } Friend;
 bool plat_net_up(void);                                   /* is the console connected to Wi-Fi? */
 int  plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max);   /* friend list: count, or -1 if the friend service is unavailable */
+extern int plat_http_code;                                 /* HTTP status of the last plat_http_post (0 = none) */
 int  plat_http_post(const char *url, const char *body, int blen, char *out, int cap);  /* body of the reply (NUL-terminated) -> length, or <0 on error */
 bool plat_thread_start(void (*fn)(void *), void *arg);    /* one background thread */
 void plat_thread_join(void);
