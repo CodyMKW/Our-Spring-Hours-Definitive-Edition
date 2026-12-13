@@ -51,7 +51,7 @@ class Hub {
     const by = new Map(on.map(p => [p.pid, p]));
     const inMatch = new Set(); const matches = [];
     for (const m of this.pairs.values()) { const a = by.get(m.a), b = by.get(m.b); if (!a || !b) continue; inMatch.add(a.pid); inMatch.add(b.pid); matches.push({ a: { name: a.name, ch: a.ch }, b: { name: b.name, ch: b.ch }, secs: Math.round((now - m.start) / 1000) }); }
-    const players = on.map(p => ({ name: p.name || "Player", ch: p.ch, state: inMatch.has(p.pid) ? "playing" : p.st ? "starting" : "menu", room: !!p.room, since: Math.round((now - (p.joined || p.seen)) / 1000) }));
+    const players = on.map(p => ({ name: p.name || "Player", ch: p.ch, state: inMatch.has(p.pid) ? "playing" : p.st ? "starting" : "menu", room: !!p.room, friends: p.friends.size, sees: on.filter(q => this._mutual(p, q)).length, oneWay: on.filter(q => q.pid !== p.pid && p.friends.has(q.pid) && !q.friends.has(p.pid)).length, since: Math.round((now - (p.joined || p.seen)) / 1000) }));
     return { now, ttl: TTL, uptimeSecs: Math.round((now - this.stats.since) / 1000), online: on.length, players, matches, stats: { ...this.stats }, events: this.events.slice(-20).reverse() };
   }
   sweep(now) { for (const [id, p] of this.players) if (now - p.seen > TTL * 5) this.players.delete(id); }
