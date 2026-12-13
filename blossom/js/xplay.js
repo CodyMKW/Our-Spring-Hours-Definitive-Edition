@@ -53,7 +53,7 @@
     async poll() {
       if (!this.running || this.busy) return; this.busy = true;
       const batch = this.out.slice(0, 20); batch.forEach(m => m.fl = true);
-      const lines = ["p=" + this.pid, "k=" + this.key, "n=" + clean(this.name, 16), "c=" + this.ch, "s=" + this.st, "a=" + this.seq, "r=" + this.room, "f="];
+      const lines = ["p=" + this.pid, "k=" + this.key, "n=" + clean(this.name, 16), "c=" + this.ch, "s=" + this.st, "a=" + this.seq, "r=" + this.room, "d=web", "f="];
       batch.forEach(m => lines.push("m=" + m.to + "|" + m.type + "|" + m.data));
       const t0 = performance.now(); let text = null;
       try { const r = await fetch(this.url, { method: "POST", body: lines.join("\n"), cache: "no-store", mode: "cors" }); if (r.ok) text = await r.text(); else this.error = "relay answered HTTP " + r.status; }

@@ -40,3 +40,7 @@ console.log("relay hub: all tests passed");
   assert.ok(!JSON.stringify(s).includes("aaaaaaaa"), "keys are never exposed"); assert.ok(!("pid" in s.players[0]));
   c({ ...a, m: ["2|fn|5"] }); s = g.status(n); assert.equal(s.matches.length, 0); assert.equal(s.stats.finished, 1);
   n += 30000; s = g.status(n); assert.equal(s.online, 0, "everyone timed out"); console.log("status page data: ok"); }
+
+{ const g = new Hub(); const c = (o) => g.handle(Object.entries(o).map(([k, v]) => k + "=" + v).join("\n"), 9000);
+  c({ p: "10", k: "aaaaaaaa", n: "Dee", c: 1, r: "ROOM" }); c({ p: "3000000001", k: "bbbbbbbb", n: "Web", c: 2, r: "ROOM", d: "web" });
+  const s = g.status(9000); assert.equal(s.players.find(p => p.name === "Dee").plat, "3ds"); assert.equal(s.players.find(p => p.name === "Web").plat, "web"); console.log("platform badges data: ok"); }

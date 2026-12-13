@@ -50,8 +50,8 @@ class Hub {
     for (const [k, m] of this.pairs) if (now - m.last > 15000) this.pairs.delete(k);
     const by = new Map(on.map(p => [p.pid, p]));
     const inMatch = new Set(); const matches = [];
-    for (const m of this.pairs.values()) { const a = by.get(m.a), b = by.get(m.b); if (!a || !b) continue; inMatch.add(a.pid); inMatch.add(b.pid); matches.push({ a: { name: a.name, ch: a.ch }, b: { name: b.name, ch: b.ch }, secs: Math.round((now - m.start) / 1000) }); }
-    const players = on.map(p => ({ name: p.name || "Player", ch: p.ch, state: inMatch.has(p.pid) ? "playing" : p.st ? "starting" : "menu", room: !!p.room, friends: p.friends.size, sees: on.filter(q => this._mutual(p, q)).length, oneWay: on.filter(q => q.pid !== p.pid && p.friends.has(q.pid) && !q.friends.has(p.pid)).length, since: Math.round((now - (p.joined || p.seen)) / 1000) }));
+    for (const m of this.pairs.values()) { const a = by.get(m.a), b = by.get(m.b); if (!a || !b) continue; inMatch.add(a.pid); inMatch.add(b.pid); matches.push({ a: { name: a.name, ch: a.ch, plat: a.plat }, b: { name: b.name, ch: b.ch, plat: b.plat }, secs: Math.round((now - m.start) / 1000) }); }
+    const players = on.map(p => ({ name: p.name || "Player", ch: p.ch, plat: p.plat, state: inMatch.has(p.pid) ? "playing" : p.st ? "starting" : "menu", room: !!p.room, friends: p.friends.size, sees: on.filter(q => this._mutual(p, q)).length, oneWay: on.filter(q => q.pid !== p.pid && p.friends.has(q.pid) && !q.friends.has(p.pid)).length, since: Math.round((now - (p.joined || p.seen)) / 1000) }));
     return { now, ttl: TTL, uptimeSecs: Math.round((now - this.stats.since) / 1000), online: on.length, players, matches, stats: { ...this.stats }, events: this.events.slice(-20).reverse() };
   }
   sweep(now) { for (const [id, p] of this.players) if (now - p.seen > TTL * 5) this.players.delete(id); }
@@ -68,9 +68,10 @@ class Hub {
     this.sweep(now);
     let me = this.players.get(req.p);
     if (me && me.key !== req.k && this._online(me, now)) return out.concat("E=id in use").join("\n");
-    if (!me || me.key !== req.k) { me = { pid: req.p, key: req.k, name: "", ch: 0, st: 0, friends: new Set(), room: "", seen: 0, joined: 0, q: [] }; this.players.set(req.p, me); }
+    if (!me || me.key !== req.k) { me = { pid: req.p, key: req.k, name: "", ch: 0, st: 0, friends: new Set(), room: "", plat: "3ds", seen: 0, joined: 0, q: [] }; this.players.set(req.p, me); }
     this.stats.polls++; const wasOn = this.wasOnline.has(me.pid) && this._online(me, now) && me.seen > 0;
     me.seen = now;
+    me.plat = req.d === "web" ? "web" : "3ds";   // clients that do not say (the 3DS game) count as 3DS
     if (req.n !== undefined) me.name = clean(req.n, 16);
     me.ch = Math.max(0, Math.min(13, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
     if (req.f !== undefined) me.friends = new Set(req.f.split(",").filter(x => /^\d{1,10}$/.test(x)).slice(0, 120));
