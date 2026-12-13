@@ -25,5 +25,6 @@ bool net_pop(NetMsg *m);                     /* next incoming message (from anyo
 void net_send(unsigned to, const char *type, const char *data);   /* "sn" messages replace an unsent "sn" to the same player */
 int64_t net_srv_ms(void);                    /* relay clock (ms), valid once NS_OK */
 int  net_rtt(void);                          /* last request time in ms */
+const char *net_last_reply(void); int net_last_len(void);   /* first bytes of the relay's last reply (diagnostics) */
 int  net_polls(void); int net_online_count(void);
 #endif
