@@ -7,6 +7,7 @@ It never sees anything but friend ids, names, character numbers and match messag
 | file | what |
 |---|---|
 | `hub.js` | all the logic (pure JS): presence, mutual-friend rule, room codes, message queues, snapshot coalescing, anti-spoof key |
+| `worker-single.js` | hub.js + worker.js in one file (regenerate if you edit them) |
 | `worker.js` | Cloudflare Worker + Durable Object wrapper (one global hub) |
 | `wrangler.toml` | Worker config (Durable Object `BlossomHub`, binding `HUB`) |
 | `server.js` | run the same hub locally: `node server.js [port]` (default 8787) |
@@ -16,7 +17,7 @@ It never sees anything but friend ids, names, character numbers and match messag
 ```sh
 cd 3ds/bd/relay
 npx wrangler login
-npx wrangler deploy          # prints https://blossom-drop-relay.<your-subdomain>.workers.dev
+npx wrangler deploy          # prints https://bdonlinerelay.<your-subdomain>.workers.dev (the game defaults to https://bdonlinerelay.codymkw.workers.dev/)
 ```
 Opening that address in a browser should say "Blossom Drop relay is running."
 
@@ -46,3 +47,8 @@ BD_PID=1001 BD_NAME=Alice BD_FRIENDS=2002:Bob ../../build/bd_sdl --romfs romfs -
 BD_PID=2002 BD_NAME=Bob   BD_FRIENDS=1001:Alice ../../build/bd_sdl … --save /tmp/b --script "…" &
 ```
 Env vars (desktop only): `BD_PID`, `BD_NAME`, `BD_FRIENDS=id:Name,…`, `BD_KBD` (what the keyboard returns), `BD_NONET`, `BD_NOFRD`, `BD_REALTIME` (throttle scripted runs to real time), `BD_SECS` (match length).
+
+## Dashboard-only deploy (no wrangler)
+1. Workers & Pages -> Create -> Worker, name it `bdonlinerelay`, paste `worker-single.js`, Deploy.
+2. Settings -> Bindings -> Add -> **Durable Object**: variable name `HUB`, class `BlossomHub`, (create the class via the migration: Settings -> Durable Objects, or just use `npx wrangler deploy` which does it from `wrangler.toml`).
+Wrangler is the easier path because of the Durable Object migration (`new_sqlite_classes`).

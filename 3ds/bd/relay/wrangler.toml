@@ -1,9 +1,9 @@
-name = "blossom-drop-relay"
+name = "bdonlinerelay"
 main = "worker.js"
 compatibility_date = "2024-11-01"
 
 [[durable_objects.bindings]]
-name = "HUB"
+name = "bdonlinerelay"
 class_name = "BlossomHub"
 
 [[migrations]]
