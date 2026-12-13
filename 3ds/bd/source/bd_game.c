@@ -2,6 +2,7 @@
  * stone attacks, and the match screens. The physics / merge chain / abilities are the ones from the in-VN minigame (blossom.c),
  * refactored so all state lives in a `Game` that `G` points at. Units are "jar units" (the web version's); a jar is drawn at scale JS. */
 #include "bd.h"
+#include "bd_net.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,6 +93,7 @@ typedef struct Game {
     float aiWait, aiTarget, aiAb, aiDec; bool aiHas; float bounce;
 } Game;
 static Game GS[2]; static Game *gp = &GS[0];
+static bool g_online; static unsigned g_peer; static char g_label[24];   /* online match: opponent id + name */
 #define G (*gp)
 
 static unsigned rs = 12345;
@@ -124,6 +126,7 @@ static void sfx(const char *n) { if (!G.cpu) plat_sfx(n); }
 static int attack_for(int combo, int nt, bool full) { int n = 0; if (combo >= 2) n += combo - 1 > 4 ? 4 : combo - 1; if (full) n += 6; else if (nt >= 6) n += nt - 5; return n > 8 ? 8 : n; }
 static void send_stones(int n) {   /* first cancel what is already coming at us, then pass the rest to the rival */
     while (n > 0 && G.inc > 0) { G.inc--; n--; }
+    if (n > 0 && g_online && gp == &GS[0]) { char b[8]; snprintf(b, 8, "%d", n); net_send(g_peer, "at", b); G.sent += n; plat_sfx("hit"); return; }
     if (n > 0 && G.opp) { Game *o = G.opp; if (o->inc == 0) o->incAt = o->t + 1.6f; o->inc += n; if (o->inc > 12) o->inc = 12; G.sent += n; if (!G.cpu) plat_sfx("hit"); }
 }
 static void attack(int combo, int nt, bool full) { int n = attack_for(combo, nt, full); if (G.noatk) G.atkAcc += n; else send_stones(n); }
@@ -451,7 +454,7 @@ static void draw_top_vs(int myscore, int secs, int level) {
     portrait(h, 6, 92, 138, G.bounce);
     ui_card(8, 8, 214, 52, 12, RGBA(20, 8, 30, 185));
     plat_text(18, 10, 18, h->color, T_SHADOW, h->name);
-    char b[48]; snprintf(b, 48, "CPU Lv.%d", level); plat_text(212, 13, 12, RGB(255, 210, 225), T_RIGHT, b);
+    char b[48]; if (g_label[0]) snprintf(b, 48, "%s", g_label); else snprintf(b, 48, "CPU Lv.%d", level); plat_text(212, 13, 12, RGB(255, 210, 225), T_RIGHT, b);
     plat_text(18, 31, 11, RGB(255, 225, 238), 0, h->ab_name);
     ui_card(100, 35, 112, 8, 4, RGBA(0, 0, 0, 100)); if (G.meter > 3) ui_card(100, 35, 112 * G.meter / 100, 8, 4, G.meter >= 100 ? RGB(255, 120, 165) : RGB(190, 140, 220));
     if (G.quipT > 0) draw_quip(10, 62, 206);
@@ -461,6 +464,37 @@ static void draw_top_vs(int myscore, int secs, int level) {
     plat_text(184, 188, 11, RGB(200, 255, 225), T_CENTER, "YOU"); snprintf(b, 48, "%d", myscore); plat_text(184, 199, 17, RGB(255, 255, 255), T_CENTER | T_SHADOW, b);
 }
 
+/* ======================================================================== online: snapshots of our jar, and the mirror of theirs */
+static void snap_encode(const Game *g, char *b, int cap) {   /* "score meter state inc pointer held warn|idx:tier:x:y:ang10 ..." */
+    int n = snprintf(b, cap, "%d %d %d %d %d %d %d|", g->score, (int)g->meter, g->state, g->inc, (int)g->pointer, g->held, (int)(g->warn * 100));
+    for (int i = 0; i < MAXO && n < cap - 40; i++) { const Orb *o = &g->o[i]; if (o->live) n += snprintf(b + n, cap - n, "%d:%d:%d:%d:%d ", i, o->tier, (int)o->x, (int)o->y, (int)(o->ang * 10)); }
+}
+static void snap_apply(Game *m, const char *s) {
+    char *e; long v[7]; for (int i = 0; i < 7; i++) { v[i] = strtol(s, &e, 10); if (e == s) return; s = e; }
+    if (*s != '|') return; s++;
+    m->score = (int)v[0]; m->meter = (float)v[1]; m->state = (int)v[2] == S_DECREE || (int)v[2] == S_DECAY || (int)v[2] == S_PLAY ? (int)v[2] : S_PLAY;
+    int inc = (int)v[3]; if (inc > 0 && m->inc == 0) m->incAt = m->t + 1.6f; m->inc = inc < 0 ? 0 : inc > 12 ? 12 : inc;
+    m->aiTarget = (float)v[4]; m->held = (int)v[5] < 1 || (int)v[5] > NT ? 1 : (int)v[5]; m->warn = (float)v[6] / 100;
+    bool seen[MAXO]; memset(seen, 0, sizeof seen);
+    for (;;) {
+        long idx = strtol(s, &e, 10); if (e == s) break; s = e; if (*s++ != ':') break;
+        long tier = strtol(s, &e, 10); s = e; if (*s++ != ':') break;
+        long x = strtol(s, &e, 10); s = e; if (*s++ != ':') break;
+        long y = strtol(s, &e, 10); s = e; if (*s++ != ':') break;
+        long a = strtol(s, &e, 10); s = e;
+        if (idx < 0 || idx >= MAXO || tier < 0 || tier > NT) continue;
+        Orb *o = &m->o[idx]; seen[idx] = true;
+        if (!o->live || o->tier != (int)tier) { bool fresh = !o->live; o->live = true; o->r = tier ? TIERS[tier - 1].r : 26; if (fresh) { o->x = (float)x; o->y = (float)y; } o->pop = fresh ? 0 : 0.6f; o->tier = (int)tier; }
+        o->vx = (float)x; o->vy = (float)y; o->over = a / 10.0f;
+    }
+    for (int i = 0; i < MAXO; i++) if (!seen[i]) m->o[i].live = false;
+}
+static void mirror_step(Game *m, float dt) {
+    m->t += dt; float k = dt * 14; if (k > 1) k = 1;
+    for (int i = 0; i < MAXO; i++) { Orb *o = &m->o[i]; if (!o->live) continue; o->x += (o->vx - o->x) * k; o->y += (o->vy - o->y) * k; o->ang += (o->over - o->ang) * k; if (o->pop > 0) o->pop = fmaxf(0, o->pop - dt * 3.2f); }
+    m->pointer += (m->aiTarget - m->pointer) * k; m->shake = fmaxf(0, m->shake - dt * 30); m->dropReady = 0;
+}
+
 /* ======================================================================== the match */
 int diff_for_stage(int stage) { static const int D[NSTAGE] = { 1, 2, 3, 4, 5, 6, 8, 10 }; return D[(stage < 1 ? 1 : stage > NSTAGE ? NSTAGE : stage) - 1]; }
 #define R_RESTART 99
@@ -468,16 +502,33 @@ static void big_text(float cx, float cy, float size, uint32_t col, const char *s
     float sz = size * (1 + 0.35f * (1 - k) * (1 - k)); plat_text(cx + 2, cy - sz / 2 + 3, sz, RGBA(40, 10, 50, 170), T_CENTER, s); plat_text(cx, cy - sz / 2, sz, col, T_CENTER, s);
 }
 static MatchResult play_once(const MatchCfg *c) {
-    bool vs = c->mode != M_ENDLESS; MatchResult R; memset(&R, 0, sizeof R);
+    bool vs = c->mode != M_ENDLESS, onl = c->mode == M_ONLINE; MatchResult R; memset(&R, 0, sizeof R);
+    g_online = onl; g_peer = c->peer; g_label[0] = 0; if (onl) snprintf(g_label, sizeof g_label, "%s", c->oname);
+    bool oppOver = false, oppLeft = false, finSent = false; int oppFinal = -1; float finWait = 0, quiet = 0; int snapT = 0;
     Game *P = &GS[0], *O = &GS[1]; rs ^= (unsigned)plat_time_ms() * 2654435761u;
     gp = P; reset(c->pch, false, 0); P->opp = NULL;
     memset(O, 0, sizeof *O);
     if (vs) { gp = O; reset(c->och, true, c->diff); O->opp = P; P->opp = O; }
+    if (onl) { O->dropReady = 0; O->aiTarget = JW / 2; }
     gp = P;
     bd_music(vs ? (c->diff >= 8 ? "battle" : "festival") : "spring");
-    float countdown = vs ? 3.2f : 0.0f, clock = getenv("BD_SECS") ? (float)atoi(getenv("BD_SECS")) : (float)MATCH_SECS, endT = -1; int endKind = 0; bool touching = false; g_dsel = 0; int lastcd = 4;
+    float countdown = onl ? 99.0f : vs ? 3.2f : 0.0f, clock = getenv("BD_SECS") ? (float)atoi(getenv("BD_SECS")) : (float)MATCH_SECS, endT = -1; int endKind = 0; bool touching = false; g_dsel = 0; int lastcd = 4; const float clockLen = clock;
     while (ui_frame()) {
         const Input *in = plat_input(); gp = P;
+        if (onl) {   /* relay messages from the opponent + the shared clock */
+            NetMsg m; while (net_pop(&m)) {
+                if (m.from != c->peer) { if (!strcmp(m.type, "ch")) net_send(m.from, "no", "busy"); continue; }
+                quiet = 0;
+                if (!strcmp(m.type, "sn")) snap_apply(O, m.data);
+                else if (!strcmp(m.type, "at")) { int n = atoi(m.data); if (n > 0 && endT < 0) { if (n > 8) n = 8; if (P->inc == 0) P->incAt = P->t + 1.6f; P->inc += n; if (P->inc > 12) P->inc = 12; } }
+                else if (!strcmp(m.type, "ov")) oppOver = true;
+                else if (!strcmp(m.type, "fn")) oppFinal = atoi(m.data);
+                else if (!strcmp(m.type, "lv")) oppLeft = true;
+            }
+            quiet += 1.0f / 60;
+            if (countdown > 0) { float cd = (float)(c->goAt - net_srv_ms()) / 1000.0f; countdown = cd > 8 ? 8 : cd < 0 ? 0 : cd; if (countdown <= 0) countdown = 0; }
+            else if (endT < 0) clock = clockLen - (float)(net_srv_ms() - c->goAt) / 1000.0f;
+        }
         bool live = endT < 0 && countdown <= 0;
         if (live) {
             if (in->held & K_LEFT) G.pointer -= 330 * (1.0f / 60); if (in->held & K_RIGHT) G.pointer += 330 * (1.0f / 60);
@@ -497,22 +548,35 @@ static MatchResult play_once(const MatchCfg *c) {
         }
         if (live || endT >= 0) {   /* the world keeps turning (also during the result banner) */
             G.accum += 1.0f / 60; int guard = 0; while (G.accum >= 1.0f / 60 && guard++ < 3) { G.accum -= 1.0f / 60; step(1.0f / 60); }
-            if (vs) { gp = O; if (live) cpu_ai(1.0f / 60); O->accum += 1.0f / 60; guard = 0; while (O->accum >= 1.0f / 60 && guard++ < 3) { O->accum -= 1.0f / 60; step(1.0f / 60); } gp = P; }
-            if (live && vs) { clock -= 1.0f / 60; }
+            if (onl) mirror_step(O, 1.0f / 60);
+            else if (vs) { gp = O; if (live) cpu_ai(1.0f / 60); O->accum += 1.0f / 60; guard = 0; while (O->accum >= 1.0f / 60 && guard++ < 3) { O->accum -= 1.0f / 60; step(1.0f / 60); } gp = P; }
+            if (live && vs && !onl) { clock -= 1.0f / 60; }
         } else if (countdown > 0) {
-            countdown -= 1.0f / 60; int cd = (int)ceilf(countdown); if (cd < lastcd && cd >= 1) plat_sfx("click"); if (cd < lastcd) lastcd = cd; if (countdown <= 0) plat_sfx("chapter");
+            if (!onl) countdown -= 1.0f / 60; int cd = (int)ceilf(countdown); if (cd < lastcd && cd >= 1) plat_sfx("click"); if (cd < lastcd) lastcd = cd; if (countdown <= 0) plat_sfx("chapter");
         }
         P->bounce = fmaxf(0, P->bounce - 0.03f); O->bounce = fmaxf(0, O->bounce - 0.03f);
         if (live) {   /* end conditions */
-            if (P->state == S_OVER) { endKind = 2; } else if (vs && O->state == S_OVER) { endKind = 1; } else if (vs && clock <= 0) { endKind = P->score >= O->score ? 1 : 2; R.timeup = true; }
+            if (onl) {
+                if (P->state == S_OVER) { endKind = 2; net_send(c->peer, "ov", ""); }
+                else if (oppOver) endKind = 1;
+                else if (oppLeft) { endKind = 1; R.why = 1; }
+                else if (quiet > 10) { endKind = 4; R.why = 2; }
+                else if (clock <= 0) {
+                    if (!finSent) { finSent = true; char b[16]; snprintf(b, 16, "%d", P->score); net_send(c->peer, "fn", b); }
+                    finWait += 1.0f / 60; int os = oppFinal >= 0 ? oppFinal : O->score;
+                    if (oppFinal >= 0 || finWait > 5) { endKind = (P->score > os || (P->score == os && c->host)) ? 1 : 2; R.timeup = true; R.oscore = os; }
+                }
+            } else if (P->state == S_OVER) { endKind = 2; } else if (vs && O->state == S_OVER) { endKind = 1; } else if (vs && clock <= 0) { endKind = P->score >= O->score ? 1 : 2; R.timeup = true; }
             if (endKind) { endT = 0; plat_sfx(endKind == 1 ? "bloom" : "over"); if (endKind == 1 && !vs) endKind = 3; }
             if (!vs && endKind == 2) endKind = 3;
+            if (onl && !endKind && clock <= 0 && finSent) { /* waiting for their final score */ }
         }
         if (endT >= 0) { endT += 1.0f / 60; if (endT > 2.6f || (endT > 1.0f && ((in->down & K_A) || in->touch_down))) break; }
         if (live && ((in->down & K_START) || ui_hit(178, 178, 64, 26))) {
-            const char *it[3] = { "Resume", vs ? "Restart match" : "New game", "Quit to menu" }; int p = ui_menu("Paused", NULL, it, NULL, 3, 0); if (g_quit) { R.result = R_QUIT; goto out; }
-            if (p == 1) { R.result = R_RESTART; return R; } else if (p == 2) { R.result = R_QUIT; goto out; }
+            const char *it[3] = { "Resume", vs ? "Restart match" : "New game", "Quit to menu" }; if (onl) { it[1] = "Forfeit match"; } int p = onl ? ui_menu("Menu (the match goes on!)", NULL, it, NULL, 2, 0) : ui_menu("Paused", NULL, it, NULL, 3, 0); if (g_quit) { R.result = R_QUIT; goto out; }
+            if (onl) { if (p == 1) { R.result = R_QUIT; goto out; } } else if (p == 1) { R.result = R_RESTART; return R; } else if (p == 2) { R.result = R_QUIT; goto out; }
         }
+        if (onl && live && ++snapT >= 6) { snapT = 0; char b[2200]; snap_encode(P, b, sizeof b); net_send(c->peer, "sn", b); }
         int secs = (int)ceilf(clock);
         plat_target(0); if (vs) { gp = O; draw_top_vs(P->score, secs, c->diff); gp = P; } else draw_top_solo();
         plat_target(1); ui_bg_bottom(P->t); JX = 10; JY = 26; draw_jar(); draw_panel(vs, secs);
@@ -528,20 +592,22 @@ static MatchResult play_once(const MatchCfg *c) {
             plat_target(1); plat_rect(0, 0, 320, 240, RGBA(20, 8, 30, 110)); big_text(160, 120, 80, RGB(255, 236, 160), t, k); plat_text(160, 180, 14, RGB(255, 225, 238), T_CENTER, vs ? "Get ready!" : "");
         } else if (live && P->t < countdown + 99 && vs && clock > MATCH_SECS - 0.8f) { plat_target(0); big_text(200, 120, 70, RGB(255, 255, 255), "DROP!", 0.5f); }
         if (endT >= 0) {
-            const char *msg = endKind == 1 ? (R.timeup ? "TIME UP - YOU WIN!" : "YOU WIN!") : endKind == 2 ? (R.timeup ? "TIME UP" : "K.O.") : "JAR FULL"; uint32_t col = endKind == 1 ? RGB(255, 236, 160) : RGB(255, 150, 160);
+            const char *msg = endKind == 4 ? "CONNECTION LOST" : R.why == 1 ? "OPPONENT LEFT - YOU WIN" : endKind == 1 ? (R.timeup ? "TIME UP - YOU WIN!" : "YOU WIN!") : endKind == 2 ? (R.timeup ? "TIME UP" : "K.O.") : "JAR FULL"; uint32_t col = endKind == 1 ? RGB(255, 236, 160) : RGB(255, 150, 160);
             float k = fminf(1, endT * 3); plat_target(0); plat_rect(0, 90, 400, 60, RGBA(20, 8, 30, (int)(170 * k))); big_text(200, 120, 38, col, msg, k);
             plat_target(1); plat_rect(0, 90, 320, 60, RGBA(20, 8, 30, (int)(170 * k))); big_text(160, 120, 30, col, msg, k);
         }
     }
     if (g_quit) { R.result = R_QUIT; goto out; }
     R.result = endKind == 1 ? R_WIN : endKind == 2 ? R_LOSE : R_OVER;
+    if (onl && R.timeup) R.oscore = R.oscore;
 out:
-    R.pscore = P->score; R.oscore = vs ? O->score : 0; R.maxTier = P->maxTier; R.bestCombo = P->bestCombo; R.merges = P->merges; R.sent = P->sent; R.secs = (int)(MATCH_SECS - clock);
-    gp = P;
+    if (onl && R.result == R_QUIT) net_send(c->peer, "lv", "");
+    R.pscore = P->score; if (!(onl && R.timeup)) R.oscore = vs ? O->score : 0; R.maxTier = P->maxTier; R.bestCombo = P->bestCombo; R.merges = P->merges; R.sent = P->sent; R.secs = (int)(MATCH_SECS - clock);
+    gp = P; g_online = false;
     if (R.result != R_QUIT && (P->score > 0 || P->merges)) {
         ST.games++; ST.merges += P->merges; ST.sent += P->sent; if (P->score > ST.best) ST.best = P->score; if (P->maxTier > ST.maxTier) ST.maxTier = P->maxTier; if (P->bestCombo > ST.bestCombo) ST.bestCombo = P->bestCombo;
         if (P->score > ST.perBest[c->pch]) ST.perBest[c->pch] = P->score; ST.last = c->pch;
-        if (vs) { if (R.result == R_WIN) ST.wins++; else if (R.result == R_LOSE) ST.losses++; }
+        if (vs && !onl) { if (R.result == R_WIN) ST.wins++; else if (R.result == R_LOSE) ST.losses++; }
         stats_save();
     }
     return R;

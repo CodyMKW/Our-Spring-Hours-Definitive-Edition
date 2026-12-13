@@ -1,0 +1,11 @@
+name = "blossom-drop-relay"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "BlossomHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BlossomHub"]

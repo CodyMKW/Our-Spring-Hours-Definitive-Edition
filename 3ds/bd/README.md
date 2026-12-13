@@ -51,3 +51,13 @@ It scores 26 candidate columns by where the piece would land: lower is better, t
 * Desktop test harness: `sh 3ds/tools/build_bd_sdl.sh`, then e.g.
   `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy 3ds/build/bd_sdl --romfs 3ds/bd/romfs --gfx 3ds/build/bd/gfx --save /tmp/bdsave --script "w250,a,w20,shot:/tmp/a.png,quit"`
   (`--script` keys: a b x y l r start select up down left right, `wN` wait N frames, `tX:Y` touch, `shot:PATH`.) Test env hooks (desktop only): `BD_SECS=5` shortens matches, `BD_UNLOCK_ALL=1` unlocks everyone.
+
+## Online play (friends)
+Title screen -> **Online - play with friends**.
+* **How it works:** the game reads your 3DS **friend list** (`frd:u`: friend ids + Mii names) and shows every friend who also has Blossom Drop open, online first. Tap one -> pick a character -> they get a "challenges you" popup -> Accept -> both countdowns start together (the relay's clock is the shared clock). 2:00 match, stones, powers and scoring work as in Versus; each console simulates its own jar and the other jar on the top screen is a live mirror (snapshots ~5-9 times a second, so the rival jar is a little choppy by design). Rematch / leave buttons at the end.
+* **Needs a relay** (`relay/`): a small Cloudflare Worker you deploy yourself - see `relay/README.md`. Put its URL in `sdmc:/3ds/BlossomDrop/online.txt`.
+* **Pretendo:** not needed. Presence does not come from Nintendo/Pretendo servers; only your *local* friend list is used, so it works whether or not the console is on Nintendo Network or Pretendo. Both friends must be on each other's friend list.
+* **No friend list / friend code?** Tap **Room code** and both type the same word (3DS keyboard) - then you can play each other.
+* **Info** button: relay URL, connection state, ping, friend count, last error - use it first if something doesn't connect.
+* **New files:** `source/bd_net.c/.h` (client + background thread + text protocol), `plat_3ds.c` additions (`plat_friends` via frd:u, `plat_http_post` via httpc with certificate checks off, `plat_kbd` via swkbd), `bd_game.c` (`M_ONLINE`: snapshot encode/apply, mirror jar, attack/over/final messages), `bd_main.c` (`flow_online`, challenge/accept/rematch).
+* **Status:** logic verified with two desktop instances through a local relay (challenge, accept, countdown, live mirror, stones, result, rematch screen). **Not yet tried on real 3DS hardware** (HTTPS to workers.dev, the friend service and the keyboard are the parts to watch).

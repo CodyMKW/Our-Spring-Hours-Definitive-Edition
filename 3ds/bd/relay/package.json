@@ -1,0 +1,1 @@
+{ "name": "blossom-drop-relay", "private": true, "type": "module", "scripts": { "dev": "node server.js", "test": "node test.js", "deploy": "wrangler deploy" } }

@@ -18,10 +18,10 @@ extern Stats ST;
 void stats_load(void); void stats_save(void);
 bool unlocked(int c);
 
-enum { M_ENDLESS, M_VERSUS, M_STORY };
-typedef struct { int mode, pch, och, diff, stage; } MatchCfg;
+enum { M_ENDLESS, M_VERSUS, M_STORY, M_ONLINE };
+typedef struct { int mode, pch, och, diff, stage; unsigned peer; int64_t goAt; bool host; char oname[24]; } MatchCfg;   /* peer/goAt/host/oname: online only (goAt = relay-clock ms of the first drop) */
 enum { R_QUIT, R_WIN, R_LOSE, R_OVER };              /* R_OVER = endless run finished */
-typedef struct { int result; bool timeup; int pscore, oscore, maxTier, bestCombo, merges, sent, secs; } MatchResult;
+typedef struct { int result; bool timeup; int pscore, oscore, maxTier, bestCombo, merges, sent, secs, why; } MatchResult;   /* why (online): 1 = opponent left, 2 = connection lost */
 MatchResult bd_match(const MatchCfg *c);
 int diff_for_stage(int stage);                        /* story stage 1..8 -> CPU level 1..10 */
 void bd_draw_orb(float x, float y, float r, int tier, float ang, float pop);

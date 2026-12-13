@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <pthread.h>
+#include <unistd.h>
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image.h"
@@ -109,7 +111,7 @@ void plat_frame_end(void) {
     SDL_RenderCopy(ren, scr[0], NULL, &a); SDL_RenderCopy(ren, scr[1], NULL, &b);
     if (shot_pending) { save_shot(shot_name); shot_pending = false; plat_log("shot %s", shot_name); }
     SDL_RenderPresent(ren);
-    if (!script) SDL_Delay(16);
+    if (!script || getenv("BD_REALTIME")) SDL_Delay(16);
 }
 void plat_target(int s) { cur = s; SDL_SetRenderTarget(ren, scr[s]); }
 const Input *plat_input(void) { return &in; }
@@ -216,3 +218,32 @@ bool plat_asset_read(const char *n, char **d, size_t *len) {
 void plat_sfx(const char *n) { (void)n; }
 void plat_music(const char *m) { (void)m; }
 void plat_set_volume(float m, float s) { (void)m; (void)s; }
+
+/* ===================================================================== online (desktop fakes)
+ *   BD_PID=1001           this console's principal id (default 1001)      BD_NAME=Me
+ *   BD_FRIENDS=2002:Ann,3003:Bo   the friend list (default: none)           BD_KBD=ABCDE   what the keyboard "types"
+ *   HTTP goes through curl (must be installed).  BD_NONET=1 pretends Wi-Fi is off. */
+bool plat_net_up(void) { return !getenv("BD_NONET"); }
+int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max) {
+    if (getenv("BD_NOFRD")) return -1;
+    *myPid = getenv("BD_PID") ? (unsigned)atoi(getenv("BD_PID")) : 1001; snprintf(myName, myCap, "%s", getenv("BD_NAME") ? getenv("BD_NAME") : "Me");
+    int n = 0; const char *f = getenv("BD_FRIENDS"); if (!f) return 0;
+    char *cp = strdup(f), *tok = strtok(cp, ",");
+    while (tok && n < max) { out[n].pid = (unsigned)atoi(tok); const char *c = strchr(tok, ':'); snprintf(out[n].name, 24, "%s", c ? c + 1 : "Friend"); n++; tok = strtok(NULL, ","); }
+    free(cp); return n;
+}
+int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
+    char path[64]; snprintf(path, sizeof path, "/tmp/bd_post_%d.txt", (int)getpid());
+    FILE *f = fopen(path, "wb"); if (!f) return -4; fwrite(body, 1, blen, f); fclose(f);
+    char cmd[700]; snprintf(cmd, sizeof cmd, "curl -s -m 6 -X POST --data-binary @%s '%s' 2>/dev/null", path, url);
+    FILE *p = popen(cmd, "r"); if (!p) return -5; int n = (int)fread(out, 1, cap - 1, p); int rc = pclose(p); out[n > 0 ? n : 0] = 0; return (rc == 0 && n > 0) ? n : -5;
+}
+static pthread_t thr; static bool thr_on; static pthread_mutex_t nmx = PTHREAD_MUTEX_INITIALIZER;
+struct TA { void (*fn)(void *); void *arg; }; static struct TA tas;
+static void *thr_main(void *p) { struct TA *a = p; a->fn(a->arg); return NULL; }
+bool plat_thread_start(void (*fn)(void *), void *arg) { if (thr_on) return false; tas.fn = fn; tas.arg = arg; thr_on = pthread_create(&thr, NULL, thr_main, &tas) == 0; return thr_on; }
+void plat_thread_join(void) { if (thr_on) { pthread_join(thr, NULL); thr_on = false; } }
+void plat_net_lock(void) { pthread_mutex_lock(&nmx); }
+void plat_net_unlock(void) { pthread_mutex_unlock(&nmx); }
+void plat_sleep_ms(int ms) { SDL_Delay((Uint32)ms); }
+bool plat_kbd(const char *hint, char *out, int cap) { const char *k = getenv("BD_KBD"); if (!k || !*k) return false; snprintf(out, cap, "%s", k); return true; }

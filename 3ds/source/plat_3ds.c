@@ -189,3 +189,76 @@ void plat_music(const char *mood) {
     ndspChnWaveBufClear(0); ndspChnReset(0); svcSleepThread(20 * 1000 * 1000LL); if (mpcm) linearFree(mpcm); mpcm = pcm; snprintf(mname, 16, "%s", mood);
     play_buf(0, &mwb, mpcm, n, true, vol_music * 0.8f);
 }
+
+/* ===================================================================== online (friends, HTTP, thread, keyboard) */
+static void mii_name(const void *mii, char *out, int cap) {   /* Mii name: 10 UTF-16LE units at byte 0x1A */
+    const u16 *w = (const u16 *)((const u8 *)mii + 0x1A); int o = 0;
+    for (int i = 0; i < 10 && w[i] && o < cap - 4; i++) {
+        u32 c = w[i];
+        if (c < 0x80) out[o++] = (char)c;
+        else if (c < 0x800) { out[o++] = (char)(0xC0 | (c >> 6)); out[o++] = (char)(0x80 | (c & 63)); }
+        else { out[o++] = (char)(0xE0 | (c >> 12)); out[o++] = (char)(0x80 | ((c >> 6) & 63)); out[o++] = (char)(0x80 | (c & 63)); }
+    }
+    out[o] = 0;
+}
+bool plat_net_up(void) { static bool ok; static bool tried; if (!tried) { tried = true; ok = R_SUCCEEDED(acInit()); } u32 st = 0; if (!ok) return false; return R_SUCCEEDED(ACU_GetWifiStatus(&st)) && st != 0; }
+int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max) {
+    static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(frdInit()); }
+    if (!okinit) return -1;
+    FriendKey me; memset(&me, 0, sizeof me);
+    if (R_FAILED(FRD_GetMyFriendKey(&me))) return -1;
+    *myPid = me.principalId;
+    if (myName && myCap > 0) { myName[0] = 0; MiiData m; memset(&m, 0, sizeof m); if (R_SUCCEEDED(FRD_GetMyMii(&m))) mii_name(&m, myName, myCap); }
+    static FriendKey keys[100]; static MiiData miis[100]; u32 n = 0;
+    if (max > 100) max = 100;
+    if (R_FAILED(FRD_GetFriendKeyList(keys, &n, 0, (u32)max))) return -1;
+    memset(miis, 0, sizeof miis);
+    bool haveMii = n > 0 && R_SUCCEEDED(FRD_GetFriendMii(miis, keys, n));
+    int cnt = 0;
+    for (u32 i = 0; i < n; i++) {
+        if (!keys[i].principalId) continue;
+        out[cnt].pid = keys[i].principalId; out[cnt].name[0] = 0;
+        if (haveMii) mii_name(&miis[i], out[cnt].name, 24);
+        if (!out[cnt].name[0]) snprintf(out[cnt].name, 24, "Friend %u", (unsigned)keys[i].principalId);
+        cnt++;
+    }
+    return cnt;
+}
+int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
+    static bool inited, okinit; if (!inited) { inited = true; okinit = R_SUCCEEDED(httpcInit(0x4000)); }
+    if (!okinit) return -3;
+    httpcContext c; if (R_FAILED(httpcOpenContext(&c, HTTPC_METHOD_POST, url, 1))) return -4;
+    httpcSetSSLOpt(&c, SSLCOPT_DisableVerify);
+    httpcSetKeepAlive(&c, HTTPC_KEEPALIVE_ENABLED);
+    httpcAddRequestHeaderField(&c, "User-Agent", "BlossomDrop-3DS/1");
+    httpcAddRequestHeaderField(&c, "Content-Type", "text/plain");
+    httpcAddPostDataRaw(&c, (const u32 *)body, (u32)blen);
+    int ret = -5;
+    if (R_SUCCEEDED(httpcBeginRequest(&c))) {
+        u32 code = 0; httpcGetResponseStatusCode(&c, &code);
+        if (code == 200) {
+            u32 got = 0; Result r = httpcDownloadData(&c, (u8 *)out, (u32)(cap - 1), &got);
+            if (R_SUCCEEDED(r) || r == (Result)HTTPC_RESULTCODE_DOWNLOADPENDING) { out[got] = 0; ret = (int)got; }
+        } else ret = -(int)code;   /* e.g. -404, -500 */
+    }
+    httpcCloseContext(&c);
+    return ret;
+}
+static Thread net_thr; static bool net_thr_on; static LightLock net_lock; static bool net_lock_init;
+struct ThrArg { void (*fn)(void *); void *arg; }; static struct ThrArg ta;
+static void thr_entry(void *p) { struct ThrArg *a = (struct ThrArg *)p; a->fn(a->arg); }
+void plat_net_lock(void) { if (!net_lock_init) { LightLock_Init(&net_lock); net_lock_init = true; } LightLock_Lock(&net_lock); }
+void plat_net_unlock(void) { LightLock_Unlock(&net_lock); }
+bool plat_thread_start(void (*fn)(void *), void *arg) {
+    if (net_thr_on) return false;
+    if (!net_lock_init) { LightLock_Init(&net_lock); net_lock_init = true; }
+    s32 prio = 0x30; svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+    ta.fn = fn; ta.arg = arg; net_thr = threadCreate(thr_entry, &ta, 64 * 1024, prio + 1, -1, false);
+    net_thr_on = net_thr != NULL; return net_thr_on;
+}
+void plat_thread_join(void) { if (!net_thr_on) return; threadJoin(net_thr, 4000000000ULL); threadFree(net_thr); net_thr = NULL; net_thr_on = false; }
+void plat_sleep_ms(int ms) { svcSleepThread((s64)ms * 1000000LL); }
+bool plat_kbd(const char *hint, char *out, int cap) {
+    SwkbdState kb; swkbdInit(&kb, SWKBD_TYPE_NORMAL, 2, cap - 1); swkbdSetHintText(&kb, hint);
+    out[0] = 0; SwkbdButton b = swkbdInputText(&kb, out, (size_t)cap); return b == SWKBD_BUTTON_CONFIRM && out[0];
+}

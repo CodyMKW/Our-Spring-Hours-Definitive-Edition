@@ -1,6 +1,7 @@
 /* bd_main.c — Blossom Drop (standalone): title screen, Story mode (a ladder of CPU rivals), Versus, Endless, character
  * select / collection, records, options and how-to-play. The jar engine and the match screen live in bd_game.c. */
 #include "bd.h"
+#include "bd_net.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -337,20 +338,163 @@ static void how_to(void) {
 }
 
 /* ============================================================== title */
+
+/* ============================================================== online (friends, challenges, match)
+ * See relay/README.md. net_* (bd_net.c) talks to the relay on a background thread; everything here just reads its queues. */
+typedef int (*PollFn)(void *);
+/* a "waiting..." screen: calls fn each frame (>0 = finished, returns that value); B / Cancel = -1; timeout = -2 */
+static int wait_loop(const char *title, const char *sub, float timeout, PollFn fn, void *ud) {
+    float t = 0; fade_in();
+    while (ui_frame()) {
+        const Input *in = plat_input(); t += 1.0f / 60;
+        int r = fn ? fn(ud) : 0; if (r > 0) return r;
+        if ((in->down & K_B) || ui_hit(60, 176, 200, 42)) return -1;
+        if (timeout > 0 && t > timeout) return -2;
+        plat_target(0); backdrop_top(ui_time); ui_card(30, 70, 340, 100, 16, RGBA(20, 8, 30, 190));
+        plat_text(200, 84, 22, RGB(255, 236, 160), T_CENTER | T_SHADOW, title); ui_text_box(46, 118, 308, 14, RGB(255, 230, 240), sub, 3);
+        plat_target(1); ui_bg_bottom(ui_time);
+        for (int i = 0; i < 3; i++) { float k = fmodf(ui_time * 1.2f + i * 0.33f, 1); ui_petal(100 + i * 60, 110 + sinf(ui_time * 3 + i) * 8, 9, ui_time * 2 + i, RGBA(255, 160, 190, (int)(255 * (1 - k * 0.4f)))); }
+        ui_card(60, 176, 200, 42, 12, RGBA(255, 255, 255, 60)); plat_text(160, 186, 18, RGB(255, 238, 246), T_CENTER, "Cancel");
+        fade_draw();
+    }
+    return -1;
+}
+static void note(const char *title, const char *sub) { const char *it[1] = { "OK" }; ui_menu(title, sub, it, NULL, 1, 0); }
+static const char *pname(unsigned pid, const char *fallback) { static NetFriend l[NET_MAXFR + 16]; int n = net_list(l, NET_MAXFR + 16); static char b[24]; for (int i = 0; i < n; i++) if (l[i].pid == pid) { snprintf(b, 24, "%s", l[i].name); return b; } snprintf(b, 24, "%s", fallback); return b; }
+
+typedef struct { unsigned peer; int64_t goAt; int theirCh; int kind; } WaitCtx;
+static int w_ok(void *u) {   /* challenger: wait for ok/no */
+    WaitCtx *w = u; NetMsg m; static unsigned long last; unsigned long now = (unsigned long)plat_time_ms();
+    if (now - last > 2500 || last > now) { last = now; char b[8]; snprintf(b, 8, "%d", w->kind); net_send(w->peer, "ch", b); }
+    while (net_pop(&m)) { if (m.from != w->peer) { if (!strcmp(m.type, "ch")) net_send(m.from, "no", "busy"); continue; } if (!strcmp(m.type, "ok")) { w->theirCh = atoi(m.data); return 1; } if (!strcmp(m.type, "no")) return 2; }
+    return 0;
+}
+static int w_go(void *u) {   /* guest: wait for go */
+    WaitCtx *w = u; NetMsg m;
+    while (net_pop(&m)) { if (m.from != w->peer) continue; if (!strcmp(m.type, "go")) { w->goAt = atoll(m.data); const char *b = strchr(m.data, '|'); if (b) w->theirCh = atoi(b + 1); return 1; } if (!strcmp(m.type, "lv") || !strcmp(m.type, "no")) return 2; }
+    return 0;
+}
+static int w_rm(void *u) {   /* host: wait for the rematch request. guest: wait for the new go */
+    WaitCtx *w = u; NetMsg m; if (w->kind == 0) return w_go(u);
+    while (net_pop(&m)) { if (m.from != w->peer) continue; if (!strcmp(m.type, "rm")) return 1; if (!strcmp(m.type, "lv")) return 2; }
+    return 0;
+}
+/* one friend against another: loops through rematches. host = the one who challenged. */
+static void online_session(unsigned peer, const char *name, int myCh, int theirCh, bool host, int64_t goAt) {
+    char nm[24]; snprintf(nm, 24, "%s", name);
+    for (;;) {
+        if (host) { goAt = net_srv_ms() + 4500; char b[32]; snprintf(b, 32, "%lld|%d", (long long)goAt, myCh); net_send(peer, "go", b); }
+        net_set_self(myCh, 1);
+        MatchCfg c; memset(&c, 0, sizeof c); c.mode = M_ONLINE; c.pch = myCh; c.och = theirCh; c.peer = peer; c.goAt = goAt; c.host = host; snprintf(c.oname, 24, "%s", nm);
+        MatchResult r = bd_match(&c); net_set_self(myCh, 0);
+        if (g_quit || r.result == R_QUIT) return;
+        if (r.why == 1) { note("Your friend left", "They left the match. You win!"); return; }
+        if (r.why == 2) { note("Connection lost", "The connection to your friend dropped. Check Wi-Fi and try again."); return; }
+        char t[40], s[64], more[24] = ""; snprintf(t, 40, "%s", r.result == R_WIN ? "You win!" : "You lose"); snprintf(s, 64, "You %d  -  %d %s", r.pscore, r.oscore, nm); (void)more;
+        const char *it[2] = { "Rematch", "Back to friends" }; int p = ui_menu(t, s, it, NULL, 2, 0);
+        if (g_quit || p != 0) { net_send(peer, "lv", ""); return; }
+        net_send(peer, "rm", ""); WaitCtx w; memset(&w, 0, sizeof w); w.peer = peer; w.kind = host ? 1 : 0;
+        int rr = wait_loop("Rematch?", "Waiting for your friend to say yes...", 30, w_rm, &w);
+        if (rr != 1) { if (rr != 2) net_send(peer, "lv", ""); if (rr == 2) note("No rematch", "Your friend left."); return; }
+        if (!host) goAt = w.goAt; if (!host) theirCh = w.theirCh;
+    }
+}
+static void challenge(unsigned peer, const char *name) {
+    int p = char_select("Choose your player", false, false); if (p < 0 || g_quit) return;
+    WaitCtx w; memset(&w, 0, sizeof w); w.peer = peer; w.kind = p; char sub[80]; snprintf(sub, 80, "Waiting for %s to accept...", name);
+    int r = wait_loop("Challenge sent", sub, 25, w_ok, &w);
+    if (r == 1) { online_session(peer, name, p, w.theirCh, true, 0); return; }
+    net_send(peer, "cx", "");
+    if (r == 2) { snprintf(sub, 80, "%s can't play right now.", name); note("Declined", sub); } else if (r == -2) note("No answer", "They didn't answer. Is Blossom Drop open on their 3DS?");
+}
+static void incoming(unsigned peer, const char *name, int theirCh) {
+    char t[64], s[64]; snprintf(t, 64, "%s challenges you!", name); snprintf(s, 64, "They picked %s. Fancy a match?", CH[theirCh < 0 || theirCh >= NCH ? 0 : theirCh].name);
+    const char *it[2] = { "Accept", "Decline" }; int a = ui_menu(t, s, it, NULL, 2, 0);
+    if (g_quit) return; if (a != 0) { net_send(peer, "no", ""); return; }
+    int p = char_select("Choose your player", false, false); if (p < 0 || g_quit) { net_send(peer, "no", ""); return; }
+    char b[8]; snprintf(b, 8, "%d", p); net_send(peer, "ok", b);
+    WaitCtx w; memset(&w, 0, sizeof w); w.peer = peer;
+    int r = wait_loop("Get ready", "Waiting for the match to start...", 15, w_go, &w);
+    if (r == 1) online_session(peer, name, p, w.theirCh, false, w.goAt); else if (r == -2 || r == 2) note("Match cancelled", "The challenge didn't go through.");
+}
+static void info_screen(void) {
+    while (ui_frame()) {
+        const Input *in = plat_input(); if ((in->down & (K_B | K_A)) || ui_hit(100, 196, 120, 34)) return;
+        static const char *SN[4] = { "off", "connecting", "connected", "ERROR" }; char b[200];
+        plat_target(0); backdrop_top(ui_time); ui_card(20, 20, 360, 200, 16, RGBA(20, 8, 30, 195)); plat_text(200, 28, 22, RGB(255, 236, 160), T_CENTER | T_SHADOW, "Online info");
+        snprintf(b, 200, "Relay: %s", net_url()); ui_text_box(34, 62, 332, 12, RGB(255, 230, 240), b, 3);
+        snprintf(b, 200, "State: %s   |   ping %d ms   |   polls %d", SN[net_state()], net_rtt(), net_polls()); ui_text_box(34, 112, 332, 12, RGB(255, 230, 240), b, 2);
+        if (net_friend_count() >= 0) snprintf(b, 200, "3DS friend list: %d friends   |   you are %s (id %u)", net_friend_count(), net_my_name(), net_my_pid()); else snprintf(b, 200, "3DS friend list: unavailable   |   guest id %u", net_my_pid());
+        ui_text_box(34, 142, 332, 12, RGB(255, 230, 240), b, 2);
+        snprintf(b, 200, "Last message: %s", net_err()[0] ? net_err() : "none"); ui_text_box(34, 176, 332, 12, net_err()[0] ? RGB(255, 170, 170) : RGB(190, 255, 210), b, 2);
+        plat_target(1); ui_bg_bottom(ui_time);
+        ui_text_box(20, 20, 280, 13, RGB(255, 238, 246), "Friends only see you when you are both on each other's 3DS friend list and both have Blossom Drop open here. Set a different relay in sdmc:/3ds/BlossomDrop/online.txt (one line: the URL).", 8);
+        ui_card(100, 196, 120, 34, 12, RGBA(255, 255, 255, 60)); plat_text(160, 203, 16, RGB(255, 238, 246), T_CENTER, "Back");
+    }
+}
+static void flow_online(void) {
+    if (!net_start()) { note("Can't go online", net_err()); return; }
+    int mych = ST.last >= 0 && ST.last < NCH ? ST.last : 0; net_set_self(mych, 0);
+    int sel = 0, top = 0; static NetFriend L[NET_MAXFR + 16]; fade_in();
+    while (ui_frame() && !g_quit) {
+        const Input *in = plat_input(); int n = net_list(L, NET_MAXFR + 16); if (sel >= n) sel = n ? n - 1 : 0;
+        NetMsg m; while (net_pop(&m)) { if (!strcmp(m.type, "ch")) { incoming(m.from, pname(m.from, "A friend"), atoi(m.data)); net_set_self(mych, 0); } }
+        if (g_quit) break;
+        if (in->down & K_UP) sel = sel > 0 ? sel - 1 : sel; if (in->down & K_DOWN) sel = sel + 1 < n ? sel + 1 : sel;
+        if (sel < top) top = sel; if (sel > top + 4) top = sel - 4;
+        int go = -1; if (in->down & K_A) go = sel;
+        for (int i = 0; i < 5 && top + i < n; i++) if (ui_hit(10, 30 + i * 32, 262, 30)) { sel = top + i; go = sel; }
+        if (ui_hit(284, 30, 28, 70) && top > 0) top--; if (ui_hit(284, 110, 28, 70) && top + 5 < n) top++;
+        if (in->down & K_B) break;
+        if (go >= 0 && go < n) { if (!L[go].online) { /* offline: nothing to do */ } else if (L[go].st) { note("Busy", "They are in a match right now."); } else { char nmx[24]; snprintf(nmx, 24, "%s", L[go].name); unsigned pid = L[go].pid; challenge(pid, nmx); net_set_self(mych, 0); if (g_quit) break; } }
+        if (ui_hit(12, 196, 96, 34)) { char b[10]; if (plat_kbd("Room code (same on both consoles)", b, 9)) net_set_room(b); else if (net_room()[0]) net_set_room(""); }
+        if (ui_hit(112, 196, 96, 34)) info_screen();
+        if (ui_hit(212, 196, 96, 34)) break;
+        char b[120]; int on = 0; for (int i = 0; i < n; i++) on += L[i].online;
+        plat_target(0); backdrop_top(ui_time);
+        ui_card(14, 14, 372, 212, 18, RGBA(20, 8, 30, 175)); plat_text(200, 20, 26, RGB(255, 236, 160), T_CENTER | T_SHADOW, "Play with friends");
+        snprintf(b, 120, "You: %s", net_my_name()); plat_text(200, 56, 15, RGB(255, 225, 238), T_CENTER, b);
+        if (net_state() == NS_OK) snprintf(b, 120, "Connected  -  %d friend%s online", on, on == 1 ? "" : "s"); else if (net_state() == NS_CONNECTING) snprintf(b, 120, "Connecting to the relay..."); else snprintf(b, 120, "Offline: %s", net_err());
+        ui_text_box(30, 80, 340, 14, net_state() == NS_OK ? RGB(190, 255, 210) : net_state() == NS_ERROR ? RGB(255, 170, 170) : RGB(255, 236, 160), b, 2);
+        if (net_room()[0]) { snprintf(b, 120, "Room code: %s  (anyone with this code can join you)", net_room()); ui_text_box(30, 118, 340, 12, RGB(255, 225, 238), b, 2); }
+        else if (net_friend_count() < 0) ui_text_box(30, 118, 340, 12, RGB(255, 225, 238), "No friend list on this console - tap 'Room code' and use the same code as your friend.", 3);
+        else if (net_friend_count() == 0) ui_text_box(30, 118, 340, 12, RGB(255, 225, 238), "Your 3DS friend list is empty. Add friends in the Friend List app, or use a room code.", 3);
+        else ui_text_box(30, 118, 340, 12, RGB(255, 225, 238), "Friends who have Blossom Drop open show up on the bottom screen. Tap one to challenge them.", 3);
+        ui_text_box(30, 176, 340, 11, RGBA(255, 255, 255, 150), "Online play needs the relay - see relay/README.md in the project.", 2);
+        plat_target(1); ui_bg_bottom(ui_time);
+        if (!n) ui_text_box(24, 70, 250, 14, RGB(255, 238, 246), "No friends to show yet.", 2);
+        for (int i = 0; i < 5 && top + i < n; i++) {
+            NetFriend *f = &L[top + i]; float y = 30 + i * 32; bool s = top + i == sel;
+            if (s) { plat_rrect(9, y - 1, 264, 32, 10, RGB(255, 143, 180)); plat_rrect(10, y, 262, 30, 9, RGB(255, 240, 246)); } else ui_card(10, y, 262, 30, 9, RGBA(255, 255, 255, f->online ? 40 : 18));
+            uint32_t tc = s ? RGB(92, 44, 78) : f->online ? RGB(255, 238, 246) : RGBA(255, 255, 255, 120);
+            if (f->online) thumb(f->ch >= 0 && f->ch < NCH ? f->ch : 0, 14, y + 1, 28, false); else plat_circle(28, y + 15, 7, RGBA(255, 255, 255, 40));
+            plat_text(48, y + 6, 17, tc, 0, f->name[0] ? f->name : "Friend");
+            plat_text(266, y + 8, 12, f->online ? (f->st ? RGB(255, 200, 120) : s ? RGB(40, 150, 90) : RGB(190, 255, 210)) : tc, T_RIGHT, f->online ? (f->st ? "in a match" : "online") : "offline");
+        }
+        if (n > 5) { plat_text(298, 52, 16, RGB(255, 238, 246), T_CENTER, "^"); plat_text(298, 134, 16, RGB(255, 238, 246), T_CENTER, "v"); }
+        plat_text(160, 8, 13, RGBA(255, 255, 255, 190), T_CENTER, "Friends");
+        ui_card(12, 196, 96, 34, 12, RGBA(255, 255, 255, 50)); plat_text(60, 204, 15, RGB(255, 238, 246), T_CENTER, net_room()[0] ? "Room: off" : "Room code");
+        ui_card(112, 196, 96, 34, 12, RGBA(255, 255, 255, 50)); plat_text(160, 204, 15, RGB(255, 238, 246), T_CENTER, "Info");
+        ui_card(212, 196, 96, 34, 12, RGBA(255, 255, 255, 50)); plat_text(260, 204, 15, RGB(255, 238, 246), T_CENTER, "Back");
+        fade_draw();
+    }
+    net_stop();
+}
+
 typedef struct { float x, y, vx, vy; int tier; } Bouncer;
 static int title_screen(int *sel_io) {
     static Bouncer bo[10]; static bool init; if (!init) { init = true; for (int i = 0; i < 10; i++) { bo[i].x = 20 + i * 38; bo[i].y = -40 - i * 25; bo[i].vx = (i % 2 ? 1 : -1) * (20 + i * 3); bo[i].vy = 0; bo[i].tier = 1 + (i * 3) % 7; } }
-    static const char *LB[7] = { "Story Mode", "Versus CPU", "Endless", "Characters", "Records", "Options", "How to Play" };
-    static const char *HINT[7] = { "Fight your way through eight CPU rivals", "A single match against any rival you choose", "Classic solo play - go for a high score", "Browse all fourteen characters and their powers", "Your best scores and stats", "Volume and save data", "A quick guide to merging, stones and powers" };
-    static const float BX[7] = { 12, 12, 164, 12, 164, 12, 164 }, BY[7] = { 26, 84, 84, 126, 126, 168, 168 }, BW[7] = { 296, 144, 144, 144, 144, 144, 144 }, BH[7] = { 50, 36, 36, 36, 36, 36, 36 };
+    static const char *LB[8] = { "Story Mode", "Versus CPU", "Endless", "Characters", "Records", "Options", "How to Play", "Online - play with friends" };
+    static const char *HINT[8] = { "Fight your way through eight CPU rivals", "A single match against any rival you choose", "Classic solo play - go for a high score", "Browse all fourteen characters and their powers", "Your best scores and stats", "Volume and save data", "A quick guide to merging, stones and powers", "Challenge friends from your 3DS friend list" };
+    static const float BX[8] = { 12, 12, 164, 12, 164, 12, 164, 12 }, BY[8] = { 22, 70, 70, 108, 108, 146, 146, 184 }, BW[8] = { 296, 144, 144, 144, 144, 144, 144, 296 }, BH[8] = { 44, 34, 34, 34, 34, 34, 34, 36 };
     static const int ORD[7] = { 0, 1, 2, 3, 4, 5, 6 }; (void)ORD;
     int sel = *sel_io; float t0 = ui_time; fade_in(); bd_music("spring");
     while (ui_frame()) {
         const Input *in = plat_input(); float tt = ui_time - t0;
-        if (in->down & K_UP) { sel = sel == 0 ? 0 : sel <= 2 ? 0 : sel - 2; plat_sfx("click"); } if (in->down & K_DOWN) { sel = sel == 0 ? 1 : sel + 2 > 6 ? sel : sel + 2; plat_sfx("click"); }
+        if (in->down & K_UP) { sel = sel == 7 ? 5 : sel == 0 ? 0 : sel <= 2 ? 0 : sel - 2; plat_sfx("click"); } if (in->down & K_DOWN) { sel = sel == 7 ? 7 : sel == 0 ? 1 : sel >= 5 ? 7 : sel + 2; plat_sfx("click"); }
         if ((in->down & K_LEFT) && sel > 0 && sel % 2 == 0) { sel--; plat_sfx("click"); } if ((in->down & K_RIGHT) && sel > 0 && sel % 2 == 1) { sel++; plat_sfx("click"); }
         int go = -1; if (in->down & (K_A | K_START)) go = sel;
-        for (int i = 0; i < 7; i++) if (ui_hit((int)BX[i], (int)BY[i], (int)BW[i], (int)BH[i])) { if (sel == i) go = i; else { sel = i; go = i; } }
+        for (int i = 0; i < 8; i++) if (ui_hit((int)BX[i], (int)BY[i], (int)BW[i], (int)BH[i])) { if (sel == i) go = i; else { sel = i; go = i; } }
         if (go >= 0) { *sel_io = go; plat_sfx("choice"); return go; }
         for (int i = 0; i < 10; i++) { Bouncer *b = &bo[i]; float r = 8 + b->tier * 2.4f; b->vy += 900.0f / 60; b->x += b->vx / 60; b->y += b->vy / 60; if (b->x < r || b->x > 400 - r) { b->vx = -b->vx; b->x = clampf_(b->x, r, 400 - r); } if (b->y > 234 - r) { b->y = 234 - r; b->vy = -b->vy * 0.8f; if (fabsf(b->vy) < 90) b->vy = -(380 + (i * 37) % 220); } }
         plat_target(0); backdrop_top(ui_time);
@@ -358,14 +502,14 @@ static int title_screen(int *sel_io) {
         { Img *lg = img_get("bd_logo"); float k = ease_back(clampf_(tt * 1.4f, 0, 1)), s = k * (1 + 0.012f * sinf(ui_time * 2.4f)); if (lg) plat_img_draw(lg, 84 + 116 * (1 - s), 4 + 116 * (1 - s) + sinf(ui_time * 1.6f) * 2, s, s, 0, RGB(255, 255, 255)); }
         plat_target(1); ui_bg_bottom(ui_time);
         plat_text(160, 4, 12, RGBA(255, 255, 255, 190), T_CENTER, HINT[sel]);
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 8; i++) {
             bool f = i == sel; float x = BX[i], y = BY[i], w = BW[i], h = BH[i], k = ease_back(clampf_((tt - 0.1f - i * 0.06f) * 4, 0, 1)); float yy = y + (1 - k) * 30;
             if (i == 0) { plat_rrect(x - 2, yy - 2, w + 4, h + 4, 14, f ? RGB(255, 236, 160) : RGB(255, 143, 180)); plat_rrect(x, yy, w, h, 12, f ? RGB(255, 246, 250) : RGB(255, 120, 165)); plat_rect_grad(x + 4, yy + 3, w - 8, h / 2 - 2, RGBA(255, 255, 255, f ? 0 : 70), RGBA(255, 255, 255, 0)); for (int j = 0; j < 3; j++) ui_petal(x + 28 + j * 0 + (j - 1) * 0, yy + h / 2, 0, 0, 0);
-                ui_petal(x + 30 + (f ? sinf(ui_time * 6) * 2 : 0), yy + h / 2, 11, ui_time * 1.2f, f ? RGB(255, 143, 180) : RGB(255, 236, 242)); plat_text(x + w / 2 + 6, yy + 10, 26, f ? RGB(150, 40, 90) : RGB(255, 255, 255), T_CENTER | T_SHADOW, LB[i]); }
-            else { if (f) { plat_rrect(x - 1, yy - 1, w + 2, h + 2, 11, RGB(255, 143, 180)); plat_rrect(x, yy, w, h, 10, RGB(255, 240, 246)); } else ui_card(x, yy, w, h, 10, RGBA(255, 255, 255, 38)); plat_text(x + w / 2, yy + 8, 18, f ? RGB(92, 44, 78) : RGB(255, 238, 246), T_CENTER, LB[i]); }
+                ui_petal(x + 30 + (f ? sinf(ui_time * 6) * 2 : 0), yy + h / 2, 11, ui_time * 1.2f, f ? RGB(255, 143, 180) : RGB(255, 236, 242)); plat_text(x + w / 2 + 6, yy + 7, 26, f ? RGB(150, 40, 90) : RGB(255, 255, 255), T_CENTER | T_SHADOW, LB[i]); }
+            else { if (f) { plat_rrect(x - 1, yy - 1, w + 2, h + 2, 11, RGB(255, 143, 180)); plat_rrect(x, yy, w, h, 10, RGB(255, 240, 246)); } else ui_card(x, yy, w, h, 10, RGBA(255, 255, 255, 38)); plat_text(x + w / 2, yy + (h > 35 ? 8 : 7), 18, f ? RGB(92, 44, 78) : RGB(255, 238, 246), T_CENTER, LB[i]); }
         }
-        if (ST.cleared > 0) { char b[48]; snprintf(b, 48, "Story %d/%d  -  Best %d", ST.cleared, NSTAGE, ST.best); plat_text(160, 212, 12, RGB(255, 220, 232), T_CENTER, b); }
-        plat_text(160, 226, 10, RGBA(255, 255, 255, 110), T_CENTER, "Blossom Drop  -  made by CodyMKW");
+        if (ST.cleared > 0) { char b[64]; snprintf(b, 64, "Story %d/%d  -  Best %d  -  made by CodyMKW", ST.cleared, NSTAGE, ST.best); plat_text(160, 225, 11, RGBA(255, 255, 255, 150), T_CENTER, b); }
+        else plat_text(160, 225, 11, RGBA(255, 255, 255, 110), T_CENTER, "Blossom Drop  -  made by CodyMKW");
         fade_draw();
     }
     return -1;
@@ -381,7 +525,7 @@ int main(int argc, char **argv) {
     int sel = 0;
     while (!g_quit) {
         int c = title_screen(&sel); if (c < 0 || g_quit) break;
-        switch (c) { case 0: flow_story(); break; case 1: flow_versus(); break; case 2: flow_endless(); break; case 3: char_select("Characters", true, true); break; case 4: records(); break; case 5: options(); break; case 6: how_to(); break; }
+        switch (c) { case 0: flow_story(); break; case 1: flow_versus(); break; case 2: flow_endless(); break; case 3: char_select("Characters", true, true); break; case 4: records(); break; case 5: options(); break; case 6: how_to(); break; case 7: flow_online(); break; }
         stats_load();
     }
     plat_exit(); return 0;

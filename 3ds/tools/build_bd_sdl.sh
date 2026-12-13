@@ -5,5 +5,5 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p build
 cc -O1 -g -Wall -Wno-unused -Wno-misleading-indentation -D_GNU_SOURCE -Isource -Ibd/source -Ithird_party/stb -Isource_sdl $(sdl2-config --cflags) \
-  bd/source/bd_main.c bd/source/bd_game.c source/synth.c source/ui.c source/common.c source_sdl/plat_sdl.c -o build/bd_sdl $(sdl2-config --libs) -lSDL2_ttf -lm
+  bd/source/bd_main.c bd/source/bd_game.c bd/source/bd_net.c source/synth.c source/ui.c source/common.c source_sdl/plat_sdl.c -o build/bd_sdl $(sdl2-config --libs) -lSDL2_ttf -lm -lpthread -lpthread
 echo built build/bd_sdl

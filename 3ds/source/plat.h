@@ -78,4 +78,15 @@ void plat_sfx(const char *name);
 void plat_music(const char *mood);   /* NULL = stop */
 void plat_set_volume(float music, float sfx);
 void plat_log(const char *fmt, ...);
+
+/* online play (only the standalone Blossom Drop uses these) ------------------------------------------------------ */
+typedef struct { unsigned pid; char name[24]; } Friend;
+bool plat_net_up(void);                                   /* is the console connected to Wi-Fi? */
+int  plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max);   /* friend list: count, or -1 if the friend service is unavailable */
+int  plat_http_post(const char *url, const char *body, int blen, char *out, int cap);  /* body of the reply (NUL-terminated) -> length, or <0 on error */
+bool plat_thread_start(void (*fn)(void *), void *arg);    /* one background thread */
+void plat_thread_join(void);
+void plat_net_lock(void); void plat_net_unlock(void);     /* one global lock for the net state */
+void plat_sleep_ms(int ms);
+bool plat_kbd(const char *hint, char *out, int cap);      /* system on-screen keyboard (desktop: $BD_KBD) */
 #endif
