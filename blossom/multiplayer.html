@@ -43,6 +43,7 @@
             <button class="tab on" id="tabHost" type="button" role="tab">Host a room</button>
             <button class="tab" id="tabJoin" type="button" role="tab">Join a room</button>
             <button class="tab" id="tabCpu" type="button" role="tab">Play the CPU</button>
+            <button class="tab" id="tab3ds" type="button" role="tab">Play on 3DS</button>
           </div>
           <div id="paneHost" class="pane">
             <p class="muted">Create a room, then send your friend the code or link.</p>
@@ -53,6 +54,19 @@
             <div class="join-row">
               <input id="codeIn" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE">
               <button class="cta" id="joinBtn" type="button"><span>Join</span></button>
+            </div>
+          </div>
+          <div id="pane3ds" class="pane" hidden>
+            <p class="muted">Play someone on the standalone <b>Blossom Drop for 3DS</b>. On the 3DS open <b>Online &rarr; Room code</b> and type the same word you use here &mdash; you'll see each other and can challenge. (Needs the 3DS online relay; matches are 2 minutes.)</p>
+            <div class="join-row">
+              <input id="xRoom" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MYROOM">
+              <button class="cta" id="xJoin" type="button"><span>Join room</span></button>
+            </div>
+            <div id="xBox" hidden>
+              <p class="net-msg" id="xStatus"></p>
+              <div id="xInc" class="x-inc" hidden></div>
+              <div id="xList" class="x-list"></div>
+              <button class="tab" id="xLeave" type="button">Leave room</button>
             </div>
           </div>
           <div id="paneCpu" class="pane" hidden>
@@ -197,6 +211,7 @@
 <script src="js/game.js"></script>
 <script src="js/net.js"></script>
 <script src="js/cpu.js"></script>
+<script src="js/xplay.js"></script>
 <script src="js/versus.js"></script>
 <script>if (location.protocol !== "file:") document.getElementById("backLink").href = "./";</script>
 </body>

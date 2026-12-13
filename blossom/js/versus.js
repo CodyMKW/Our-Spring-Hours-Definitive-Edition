@@ -145,8 +145,8 @@
   function setMsg(text, cls, id) { const n = $(id || "netMsg"); n.textContent = text || ""; n.className = "net-msg" + (cls ? " " + cls : ""); }
   function showStep(room) { $("stepStart").hidden = room; $("stepRoom").hidden = !room; }
   function tab(which) {
-    $("tabHost").classList.toggle("on", which === "host"); $("tabJoin").classList.toggle("on", which === "join"); $("tabCpu").classList.toggle("on", which === "cpu");
-    $("paneHost").hidden = which !== "host"; $("paneJoin").hidden = which !== "join"; $("paneCpu").hidden = which !== "cpu"; setMsg("");
+    $("tabHost").classList.toggle("on", which === "host"); $("tabJoin").classList.toggle("on", which === "join"); $("tabCpu").classList.toggle("on", which === "cpu"); $("tab3ds").classList.toggle("on", which === "3ds");
+    $("paneHost").hidden = which !== "host"; $("paneJoin").hidden = which !== "join"; $("paneCpu").hidden = which !== "cpu"; $("pane3ds").hidden = which !== "3ds"; setMsg("");
     if (which === "join") $("codeIn").focus();
   }
   function resetLink() { if (link) { const l = link; link = null; try { l.close(); } catch (e) { /* ignore */ } } role = ""; opp = { name: "", char: "", ready: false }; }
@@ -213,7 +213,7 @@
         if (phase === "count" || phase === "play") setOppHud();
         break;
       }
-      case "start": if (role === "guest" && phase !== "count" && phase !== "play") beginMatch(m.seed >>> 0, Math.max(30, Math.min(600, +m.dur || MATCH_SECONDS))); break;
+      case "start": if (role === "guest" && phase !== "count" && phase !== "play") beginMatch(m.seed >>> 0, Math.max(30, Math.min(600, +m.dur || MATCH_SECONDS)), m.goInMs != null ? performance.now() + m.goInMs : 0); break;
       case "snap": if (M && mirror) { mirror.apply(m); if (isFinite(m.sc)) M.oppScore = m.sc | 0; M.oppMeter = +m.mt || 0; } break;
       case "atk": if (M && (phase === "play" || phase === "count") && !M.myOver) { const pending = M.incoming.reduce((a, b) => a + b.n, 0), n = Math.min(Math.max(1, Math.min(12, m.n | 0)), MAX_PENDING - pending); if (n > 0) { M.incoming.push({ n, at: performance.now() + STONE_DELAY_MS }); sentFlash = performance.now(); $("oSent").textContent = `${opp.name} sent ${n} stone${n > 1 ? "s" : ""}!`; BD.sfx.warn(); } } break;
       case "over": if (M && phase === "play") { M.oppOver = true; if (isFinite(m.score)) M.oppScore = m.score | 0; mirror.state = "idle"; if (!M.myOver && game.state !== "over") game.state = "done"; settleSoon(M.myOver ? 0 : 900); } break;
@@ -240,18 +240,80 @@
     const lv = prof.cpuLevel || 5; document.querySelectorAll("#cpuDiff .tab").forEach(b => b.classList.toggle("on", +b.dataset.lv === lv));
   }
 
+
+  /* ------------------------------------------------------------ play on 3DS (cross-play through the relay, see xplay.js) */
+  const X = { client: null, pending: null };   // pending: { pid, name, ch, dir: "out" | "in", state }
+  const chIdx = (id) => Math.max(0, BD.CHARS.findIndex(c => c.id === id));
+  const xInc = () => (M ? M.incoming.reduce((a, b) => a + b.n, 0) : 0);
+  function xMsg(t, cls) { const n = $("xStatus"); n.textContent = t || ""; n.className = "net-msg" + (cls ? " " + cls : ""); }
+  function xJoin() {
+    const room = String($("xRoom").value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    if (room.length < 3) { setMsg("Pick a room word of 3-8 letters or numbers.", "err"); return; }
+    BD.sfx.init(); BD.sfx.click(); prof.xroom = room; saveProf(); setMsg("");
+    if (X.client) X.client.stop();
+    X.client = new BD.XPlay.Client({ name: myName(), room, ch: chIdx(selected), onPeers: xRender, onState: (s, t) => { xRender(); }, onMsg: xOnMsg });
+    X.client.start(); X.pending = null; $("xBox").hidden = false; xRender();
+  }
+  function xLeave() { if (X.client) { X.client.stop(); X.client = null; } X.pending = null; $("xBox").hidden = true; }
+  function xRender() {
+    const c = X.client; if (!c) return;
+    c.setName(myName()); c.setChar(chIdx(selected));
+    xMsg(c.state === "ok" ? `In room ${c.room} — ${c.peers.length ? c.peers.length + " player" + (c.peers.length > 1 ? "s" : "") + " here" : "waiting for someone to join (on the 3DS: Online → Room code → " + c.room + ")"}` : c.state === "error" ? c.error : "Connecting…", c.state === "error" ? "err" : c.state === "ok" ? "ok" : "");
+    const list = $("xList"); list.innerHTML = "";
+    c.peers.forEach(p => {
+      const ch = BD.CHARS[p.ch] || BD.CHARS[0], row = el("div", "x-row");
+      row.innerHTML = `<img src="${ch.img}" alt=""><div><div class="xn"></div><div class="xc">${ch.name} · ${p.st ? "in a match" : "in the menu"}</div></div>`; row.querySelector(".xn").textContent = p.name;
+      const b = el("button", "tab"); b.type = "button"; b.textContent = X.pending && X.pending.pid === p.pid && X.pending.dir === "out" ? "Waiting…" : "Challenge"; b.disabled = !!p.st || !!X.pending || phase !== "lobby";
+      b.addEventListener("click", () => xChallenge(p)); row.appendChild(b); list.appendChild(row);
+    });
+    const inc = $("xInc"); const q = X.pending;
+    if (q && q.dir === "in" && q.state === "ask") {
+      inc.hidden = false; inc.innerHTML = ""; const t = el("span"); t.textContent = `${q.name} challenges you!`; inc.appendChild(t);
+      const a = el("button", "tab on"); a.type = "button"; a.textContent = "Accept"; a.addEventListener("click", xAccept);
+      const d = el("button", "tab"); d.type = "button"; d.textContent = "Decline"; d.addEventListener("click", () => { X.client.send(q.pid, "no", "declined"); X.pending = null; xRender(); });
+      inc.appendChild(a); inc.appendChild(d);
+    } else if (q && q.dir === "in") { inc.hidden = false; inc.textContent = "Starting the match…"; } else inc.hidden = true;
+  }
+  function xChallenge(p) {
+    if (!X.client || X.pending || phase !== "lobby") return; BD.sfx.click();
+    X.pending = { pid: p.pid, name: p.name, ch: p.ch, dir: "out", state: "wait", t: performance.now() };
+    X.client.send(p.pid, "ch", String(chIdx(selected))); xRender();
+    const me = X.pending; setTimeout(() => { if (X.pending === me && me.state === "wait") { X.client.send(me.pid, "cx", ""); X.pending = null; xRender(); xMsg(`${me.name} didn't answer.`, "err"); } }, 25000);
+  }
+  function xAccept() {
+    const q = X.pending; if (!q) return; BD.sfx.click(); q.state = "accepted"; X.client.send(q.pid, "ok", String(chIdx(selected))); xRender();
+    setTimeout(() => { if (X.pending === q && q.state === "accepted") { X.pending = null; xRender(); xMsg("The match didn't start.", "err"); } }, 15000);
+  }
+  function xStartLink(q, asHost) {
+    resetLink(); const c = X.client;
+    link = BD.XPlay.makeLink(c, q.pid, { deliver: (m) => { if (link && link.xplay) onMsg(m); }, getInc: xInc, myChar: () => chIdx(selected) });
+    role = asHost ? "host" : "guest"; opp = { name: q.name, char: BD.CHARS[q.ch].id, ready: true }; X.pending = null; xRender();
+    lastRx = performance.now(); if (asHost) startMatch();
+  }
+  function xOnMsg(from, type, data) {
+    const q = X.pending, c = X.client; if (!c) return;
+    if (link && link.xplay && link.peer === from) { link.handle(type, data); return; }
+    const peer = c.peers.find(p => p.pid === from);
+    if (type === "ch") { if (q || phase !== "lobby" || !peer) { c.send(from, "no", "busy"); return; } X.pending = { pid: from, name: peer.name, ch: Math.max(0, Math.min(13, parseInt(data, 10) || 0)), dir: "in", state: "ask" }; BD.sfx.unlock(); xRender(); }
+    else if (type === "cx" && q && q.pid === from && q.dir === "in") { X.pending = null; xRender(); }
+    else if (type === "ok" && q && q.pid === from && q.dir === "out") { q.ch = Math.max(0, Math.min(13, parseInt(data, 10) || 0)); xStartLink(q, true); }
+    else if (type === "no" && q && q.pid === from && q.dir === "out") { X.pending = null; xRender(); xMsg(`${q.name} can't play right now.`, "err"); }
+    else if (type === "go" && q && q.pid === from && q.dir === "in" && q.state === "accepted") { xStartLink(q, false); link.handle("go", data); }
+  }
+
   /* ------------------------------------------------------------ match lifecycle */
   function startMatch() {
     if (role !== "host" || !link || !link.isOpen || !opp.ready) return;
     const seed = (Math.random() * 4294967296) >>> 0;
+    if (link.xplay) { const goIn = 4500; link.send({ t: "start", goInMs: goIn }); beginMatch(seed, BD.XPlay.MATCH_SECS, performance.now() + goIn); return; }   // 3DS cross-play: 2:00 match, start time agreed on the relay clock
     link.send({ t: "start", seed, dur: MATCH_SECONDS });
     beginMatch(seed, MATCH_SECONDS);
   }
-  function beginMatch(seed, dur) {
+  function beginMatch(seed, dur, goAtLocal) {
     BD.sfx.init(); BD.sfx.click();
     const ch = BD.CHAR[selected];
-    M = { seed, dur, goAt: performance.now() + COUNTDOWN_MS, endAt: 0, myOver: false, oppOver: false, myFin: false, oppFin: false, oppScore: 0, oppMeter: 0, incoming: [], settleTimer: 0, rematchMe: false, rematchOpp: false, over: null, sentTotal: 0, cdShown: -1 };
-    M.endAt = M.goAt + dur * 1000; phase = "count"; M.cpu = !!(link && link.cpu); if (M.cpu) link.begin(seed, M.goAt, M.endAt);
+    M = { seed, dur, goAt: goAtLocal || performance.now() + COUNTDOWN_MS, endAt: 0, myOver: false, oppOver: false, myFin: false, oppFin: false, oppScore: 0, oppMeter: 0, incoming: [], settleTimer: 0, rematchMe: false, rematchOpp: false, over: null, sentTotal: 0, cdShown: -1 };
+    M.endAt = M.goAt + dur * 1000; phase = "count"; M.cpu = !!(link && link.cpu); M.xplay = !!(link && link.xplay); if (M.cpu) link.begin(seed, M.goAt, M.endAt); if (M.xplay && X.client) X.client.setStatus(1);
     $("app").dataset.screen = "vs"; $("lobby").hidden = true; $("vs").hidden = false; ["result", "decree", "how"].forEach(i => $(i).hidden = true);
     $("vs").style.setProperty("--c", ch.color);
     $("pImg").src = ch.img; $("pImg").alt = ch.name; $("pImg").classList.toggle("face", !!(FACE[ch.id] && !BD.chibi())); $("pImg").dataset.ch = ch.id;
@@ -322,7 +384,7 @@
     maybeRematch();
   }
   function toLobby() {
-    if (M && M.cpu) { resetLink(); showStep(false); }
+    if (M && (M.cpu || M.xplay)) { resetLink(); showStep(false); if (X.client) X.client.setStatus(0); }
     $("result").hidden = true; phase = "lobby"; $("app").dataset.screen = "lobby"; $("vs").hidden = true; $("lobby").hidden = false;
     if (link && !link.isOpen) resetLink();
     if (!link) showStep(false);
@@ -412,6 +474,9 @@
     $("nameIn").addEventListener("blur", sendHello);
     $("tabCpu").addEventListener("click", () => tab("cpu")); $("cpuBtn").addEventListener("click", startCpu);
     document.querySelectorAll("#cpuDiff .tab").forEach(b => b.addEventListener("click", () => { prof.cpuLevel = +b.dataset.lv; saveProf(); renderCpuPane(); }));
+    $("tab3ds").addEventListener("click", () => { tab("3ds"); if (!$("xRoom").value && prof.xroom) $("xRoom").value = prof.xroom; });
+    $("xJoin").addEventListener("click", xJoin); $("xLeave").addEventListener("click", xLeave);
+    $("xRoom").addEventListener("input", () => { const c = $("xRoom"); c.value = c.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); }); $("xRoom").addEventListener("keydown", (e) => { if (e.key === "Enter") xJoin(); });
     $("tabHost").addEventListener("click", () => tab("host")); $("tabJoin").addEventListener("click", () => tab("join"));
     $("hostBtn").addEventListener("click", hostRoom); $("joinBtn").addEventListener("click", joinRoom);
     $("codeIn").addEventListener("input", () => { const c = $("codeIn"); c.value = BD.Net.clean(c.value); });
@@ -445,7 +510,7 @@
     window.addEventListener("blur", () => keys.clear());          // no pausing in a live match
     window.addEventListener("resize", () => { petalSize(); if (game && phase !== "lobby") { game.resize(); mirror && mirror.resize(); } });
     window.addEventListener("pointerdown", () => { BD.sfx.init(); if (phase === "lobby") BD.sfx.music("spring"); }, { once: true });
-    window.addEventListener("beforeunload", () => { if (link && link.isOpen) link.send({ t: "leave" }); });
+    window.addEventListener("beforeunload", () => { if (X.client) X.client.setStatus(0); if (link && link.isOpen) link.send({ t: "leave" }); });
   }
 
   function frame(t) {

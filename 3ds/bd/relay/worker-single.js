@@ -193,7 +193,7 @@ export class BlossomHub {
   async run(req) {
     const body = await req.text();
     if (new URL(req.url).pathname === "/api/status") return new Response(JSON.stringify(this.hub.status(Date.now())), { headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" } });
-    return new Response(this.hub.handle(body.slice(0, 20000), Date.now()), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    return new Response(this.hub.handle(body.slice(0, 20000), Date.now()), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" } });   // CORS: the web Versus page (cross-play) talks to the relay from a browser
   }
 }
 export default {

@@ -193,3 +193,10 @@ Options -> **Character art** switches every character in the visual novel (sprit
 
 ## Versus: play the CPU
 On the Versus page (`blossom/multiplayer.html`) the **Play the CPU** tab starts a match against a CPU rival: pick **Easy / Normal / Hard / Insane** (CPU level 2 / 5 / 7 / 10) and a rival (or Random). It uses the same jar, stones, abilities, clock and rematch as online play; the CPU runs in a hidden game (`blossom/js/cpu.js`, which documents its difficulty table) and talks to the match through the same messages as a human opponent. CPU matches don't change your online W/L record.
+
+### Cross-play: web Versus <-> 3DS
+Web Versus (`blossom/multiplayer.html`) has a **Play on 3DS** tab. Both sides join the same **room word** on the online relay (web: type it and "Join room"; 3DS: Online -> Room code), then see each other and challenge. Matches are 2:00 like on the 3DS.
+* Code: `blossom/js/xplay.js` (relay client + a translator between the web Versus messages and the 3DS relay messages, so `versus.js` runs the match like any other link) and the "Play on 3DS" section in `blossom/js/versus.js`. Details of the translation are in the header of `xplay.js`; the relay wire format is in `3ds/bd/relay/README.md`.
+* The web page uses the relay's `https://` address (browsers need it); the 3DS uses `http://` for the same Worker. The Worker must send CORS headers (`access-control-allow-origin: *`, already in `worker.js` - redeploy after pulling). Use `?relay=<url>` on the page to point at another relay.
+* Web players get a random id (3,000,000,000+) stored in the browser; rooms are the only way to meet (web players have no 3DS friend list).
+* Status: tested with the real 3DS engine (desktop build) and a headless browser through a local relay: challenge, accept, countdown on the shared relay clock, live jar mirrors both ways, stones, final scores agree. Not tested yet: web as the challenger, rematch across platforms, and real 3DS hardware.
