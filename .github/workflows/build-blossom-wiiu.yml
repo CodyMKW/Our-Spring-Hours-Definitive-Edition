@@ -18,6 +18,14 @@ jobs:
           apt-get update -qq && apt-get install -y -qq python3 python3-pil >/dev/null
           for i in 1 2 3 4 5 6; do dkp-pacman -Syu --noconfirm && dkp-pacman -S --noconfirm wiiu-dev wiiu-sdl2 wiiu-sdl2_ttf && break; echo "devkitPro mirror said no, retry $i"; sleep $((i * 25)); done
           command -v powerpc-eabi-gcc >/dev/null && dkp-pacman -Q wiiu-sdl2_ttf
+      - name: Probe SDL2 Wii U port for GamePad/DRC support
+        continue-on-error: true
+        run: |
+          P=/opt/devkitpro/portlibs/wiiu
+          echo "== hints/strings"; strings -a $P/lib/libSDL2.a | grep -i -E "drc|gamepad|SDL_WIIU|WIIU_" | sort -u | head -60
+          echo "== wiiu symbols"; powerpc-eabi-nm -A $P/lib/libSDL2.a 2>/dev/null | grep -i -E "wiiu.*(drc|window|present)|GX2CopyColorBufferToScanBuffer|GX2SwapScanBuffers|GX2SetDRC" | head -40
+          echo "== headers"; ls $P/include/SDL2 | grep -i wiiu; grep -rn -i "drc\|gamepad" $P/include/SDL2/*.h | head -20
+          echo "== wut headers"; ls /opt/devkitpro/wut/include/whb /opt/devkitpro/wut/include/vpad 2>&1 | head -40
       - name: Build the .wuhb
         run: sh 3ds/tools/build_bd_wiiu.sh build/wiiu
       - uses: actions/upload-artifact@v4
