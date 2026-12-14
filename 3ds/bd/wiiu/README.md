@@ -1,0 +1,30 @@
+# Blossom Drop for Wii U (Aroma .wuhb)
+
+The standalone Blossom Drop on the Wii U. It is the same game code as the 3DS version (`3ds/bd/source/`) running on the SDL2 backend
+(`3ds/source_sdl/plat_sdl.c`, built with `-D__WIIU__` for wut + wiiu-sdl2). Built by `.github/workflows/build-blossom-wiiu.yml` and published to the
+**blossom-wiiu-latest** release.
+
+## Install
+1. Use a Wii U with [Aroma](https://aroma.foryour.cafe/).
+2. Copy `BlossomDrop.wuhb` to `sd:/wiiu/apps/` (a file there appears in the Aroma menu). Saves go to `sd:/wiiu/apps/BlossomDrop/save/`.
+3. If something goes wrong, `sd:/wiiu/apps/BlossomDrop/log.txt` says which content folder was found and whether video/audio/controllers started.
+
+## Controls
+| Wii U | Game |
+|---|---|
+| A / B / X / Y | A / B / X / Y |
+| L / R, ZL / ZR | L / R, ZL / ZR |
+| + / - | Start / Select |
+| D-pad or left stick | Directions |
+| GamePad touch | The 3DS bottom screen: the picture on the TV is the top screen (upper half) and the touch screen (lower half). Touch the lower half. |
+
+Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping (whatever it provides).
+
+## Differences from the 3DS version
+- Both screens are drawn on one picture (top screen above the touch screen), on the TV and mirrored on the GamePad.
+- No online play yet (needs Wi-Fi code; no friend list on the Wii U) - the Online button reports no connection.
+- No 3ds-Achievements tracker; the in-game achievements work the same.
+- Sound is generated in code exactly like the 3DS version.
+
+## Build locally
+`sh 3ds/tools/build_bd_wiiu.sh OUT_DIR` with devkitPPC, wut, `wiiu-sdl2`, `wiiu-sdl2_ttf` (via `dkp-pacman`) and Python 3 + Pillow.

@@ -12,7 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <pthread.h>
 #include <unistd.h>
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -32,7 +31,41 @@ static TTF_Font *font(float size) {
     if (!fonts[s]) fonts[s] = TTF_OpenFont(fontpath, s);
     return fonts[s];
 }
+#ifdef __WIIU__
+/* Wii U (Aroma .wuhb): the same SDL2 backend; see 3ds/bd/wiiu/README.md. Assets are looked up in the .wuhb's content
+ * folder first, then in the app's folder on the SD card. */
+#define WIIU_SD "fs:/vol/external01/wiiu/apps/BlossomDrop"
+static const char *WROOTS[] = { "fs:/vol/content", "/vol/content", "romfs:", WIIU_SD "/content", NULL };
+static SDL_GameController *pads[8]; static int npads; static SDL_AudioDeviceID adev;
+static float finger_x, finger_y; static bool finger_down;
+static void wlog(const char *f, ...) { char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); FILE *l = fopen(WIIU_SD "/log.txt", "ab"); if (l) { fprintf(l, "%s\n", b); fclose(l); } }
+#endif
 static const char *CANDS[] = { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/google-fonts/ofl/opensans/OpenSans[wdth,wght].ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", NULL };
+#ifdef __WIIU__
+#include "synth.h"
+/* Mixer: music loop + up to 8 sound effects, all mono 16 kHz from synth.c, resampled (linear) to 48 kHz stereo. */
+#define NV 8
+typedef struct { int16_t *pcm; size_t n; double pos; bool loop, on; float vol; } Voice;
+static Voice mus, vox[NV]; static float vol_m = 1, vol_s = 1; static char mood[16];
+static struct { char *name; int16_t *pcm; size_t n; } sfxc[40]; static int nsfxc;
+static void mix_cb(void *u, Uint8 *st, int len) {
+    (void)u; int16_t *o = (int16_t *)st; int frames = len / 4; const double step = (double)SYN_RATE / 48000.0;
+    for (int f = 0; f < frames; f++) {
+        float acc = 0; Voice *all[NV + 1]; int k = 0; all[k++] = &mus; for (int i = 0; i < NV; i++) all[k++] = &vox[i];
+        for (int i = 0; i < k; i++) {
+            Voice *v = all[i]; if (!v->on) continue; size_t p = (size_t)v->pos;
+            if (p + 1 >= v->n) { if (v->loop) { v->pos -= (double)v->n; p = (size_t)v->pos; } else { v->on = false; continue; } }
+            float fr = (float)(v->pos - p); float smp = v->pcm[p] + (v->pcm[p + 1 < v->n ? p + 1 : p] - v->pcm[p]) * fr;
+            acc += smp * v->vol * (i == 0 ? vol_m * 0.5f : vol_s * 0.7f); v->pos += step;
+        }
+        if (acc > 32000) acc = 32000; if (acc < -32000) acc = -32000; o[f * 2] = o[f * 2 + 1] = (int16_t)acc;
+    }
+}
+static void wiiu_audio_open(void) {
+    SDL_AudioSpec w = { 0 }, got; w.freq = 48000; w.format = AUDIO_S16SYS; w.channels = 2; w.samples = 1024; w.callback = mix_cb;
+    adev = SDL_OpenAudioDevice(NULL, 0, &w, &got, 0); if (adev) SDL_PauseAudioDevice(adev, 0); wlog("audio %s (%d Hz)", adev ? "ok" : "unavailable", adev ? got.freq : 0);
+}
+#endif
 static uint32_t gettime(void) { return SDL_GetTicks(); }
 uint64_t plat_time_ms(void) { return gettime(); }
 
@@ -45,11 +78,31 @@ bool plat_init(int argc, char **argv) {
         else if (!strcmp(argv[i], "--gfx") && i + 1 < argc) strncpy(gfxdir, argv[++i], 500);
         else if (!strcmp(argv[i], "--save") && i + 1 < argc) strncpy(savedir, argv[++i], 500);
     }
+#ifdef __WIIU__
+    mkdir("fs:/vol/external01/wiiu", 0777); mkdir("fs:/vol/external01/wiiu/apps", 0777); mkdir(WIIU_SD, 0777); remove(WIIU_SD "/log.txt");
+    for (int i = 0; WROOTS[i]; i++) { char t[600]; snprintf(t, sizeof t, "%s/gfx/bd_logo.png", WROOTS[i]); FILE *f = fopen(t, "rb"); if (f) { fclose(f); snprintf(romfs, sizeof romfs, "%s", WROOTS[i]); break; } }
+    snprintf(gfxdir, sizeof gfxdir, "%s/gfx", romfs); snprintf(savedir, sizeof savedir, "%s/save", WIIU_SD);
+    wlog("content root: %s", romfs);
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) { wlog("SDL_Init: %s", SDL_GetError()); return false; }
+    static char fp[600]; snprintf(fp, sizeof fp, "%s/font.ttf", romfs); fontpath = fp;
+#else
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { plat_log("SDL: %s", SDL_GetError()); return false; }
+#endif
     TTF_Init();
     for (int i = 0; !fontpath && CANDS[i]; i++) { FILE *f = fopen(CANDS[i], "rb"); if (f) { fclose(f); fontpath = CANDS[i]; } }
+#ifdef __WIIU__
+    win = SDL_CreateWindow("Blossom Drop", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_FULLSCREEN);
+    if (!win) { wlog("window: %s", SDL_GetError()); return false; }
+    ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    SDL_GameControllerEventState(SDL_ENABLE);
+    for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) pads[npads++] = SDL_GameControllerOpen(i);
+    wlog("renderer %s, %d controller(s)", ren ? "ok" : "FAILED", npads);
+    wiiu_audio_open();
+#else
     win = SDL_CreateWindow("Our Spring Hours (desktop harness)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 400 * (script_s ? 1 : 2), 480 * (script_s ? 1 : 2), 0);
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+#endif
     if (!ren) { plat_log("renderer: %s", SDL_GetError()); return false; }
     SDL_RenderSetLogicalSize(ren, 400, 480);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
@@ -78,8 +131,32 @@ static bool shot_pending; static char shot_name[256];
 
 bool plat_frame_begin(void) {
     uint32_t prevh = in.held; bool pth = in.touch_held;
-    SDL_Event e; while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT) quit_req = true;
+    SDL_Event e; while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_QUIT) quit_req = true;
+#ifdef __WIIU__
+        else if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION) { finger_x = e.tfinger.x; finger_y = e.tfinger.y; finger_down = true; }
+        else if (e.type == SDL_FINGERUP) { finger_down = false; }
+        else if (e.type == SDL_CONTROLLERDEVICEADDED && npads < 8) { SDL_GameController *g = SDL_GameControllerOpen(e.cdevice.which); if (g) pads[npads++] = g; }
+        else if (e.type == SDL_CONTROLLERDEVICEREMOVED) { for (int i = 0; i < npads; i++) if (pads[i] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads[i])) == e.cdevice.which) { SDL_GameControllerClose(pads[i]); pads[i] = pads[--npads]; break; } }
+#endif
+    }
     uint32_t held = 0; bool th = false; int tx = in.tx, ty = in.ty;
+#ifdef __WIIU__
+    static const struct { int b; uint32_t k; } MAP[] = { {SDL_CONTROLLER_BUTTON_A, K_A}, {SDL_CONTROLLER_BUTTON_B, K_B}, {SDL_CONTROLLER_BUTTON_X, K_X}, {SDL_CONTROLLER_BUTTON_Y, K_Y},
+        {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, K_L}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, K_R}, {SDL_CONTROLLER_BUTTON_START, K_START}, {SDL_CONTROLLER_BUTTON_BACK, K_SELECT},
+        {SDL_CONTROLLER_BUTTON_DPAD_UP, K_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, K_DOWN}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, K_LEFT}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, K_RIGHT} };
+    for (int p = 0; p < npads; p++) {
+        for (unsigned i = 0; i < sizeof MAP / sizeof *MAP; i++) if (SDL_GameControllerGetButton(pads[p], MAP[i].b)) held |= MAP[i].k;
+        int lx = SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_LEFTY);
+        if (lx < -16000) held |= K_LEFT; if (lx > 16000) held |= K_RIGHT; if (ly < -16000) held |= K_UP; if (ly > 16000) held |= K_DOWN;
+        if (SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) held |= K_ZL; if (SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) held |= K_ZR;
+    }
+    if (finger_down) {   /* the GamePad shows a copy of the TV picture: the 400x480 game sits centred, scaled to the TV's height */
+        int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); float sc = fminf((float)ow / 400, (float)oh / 480), cw = 400 * sc / ow;
+        float lx = (finger_x - (1 - cw) / 2) / cw * 400, ly = finger_y * 480 - 240, lxb = lx - 40;
+        if (lxb >= 0 && lxb < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lxb; ty = (int)ly; }
+    }
+#endif
     if (script) {
         if (waitf > 0) waitf--;
         else if (pendkey_hold > 0) { pendkey_hold--; if (pendkey_hold == 0) waitf = 1; held = scriptkeys; th = in.touch_held && pendkey_hold > 0 && (scriptkeys == 0); }
@@ -111,7 +188,9 @@ void plat_frame_end(void) {
     SDL_RenderCopy(ren, scr[0], NULL, &a); SDL_RenderCopy(ren, scr[1], NULL, &b);
     if (shot_pending) { save_shot(shot_name); shot_pending = false; plat_log("shot %s", shot_name); }
     SDL_RenderPresent(ren);
+#ifndef __WIIU__
     if (!script || getenv("BD_REALTIME")) SDL_Delay(16);
+#endif
 }
 void plat_target(int s) { cur = s; SDL_SetRenderTarget(ren, scr[s]); }
 const Input *plat_input(void) { return &in; }
@@ -215,36 +294,65 @@ bool plat_asset_read(const char *n, char **d, size_t *len) {
     char p[1024]; snprintf(p, sizeof p, "%s/%s", romfs, n); FILE *f = fopen(p, "rb"); if (!f) return false;
     fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); *d = malloc(L + 1); fread(*d, 1, L, f); (*d)[L] = 0; *len = L; fclose(f); return true;
 }
+#ifdef __WIIU__
+void plat_sfx(const char *name) {
+    if (!adev) return; int16_t *pcm = NULL; size_t n = 0;
+    for (int i = 0; i < nsfxc; i++) if (!strcmp(sfxc[i].name, name)) { pcm = sfxc[i].pcm; n = sfxc[i].n; }
+    if (!pcm) { pcm = synth_sfx(name, &n); if (!pcm) return; if (nsfxc < 40) { sfxc[nsfxc].name = strdup(name); sfxc[nsfxc].pcm = pcm; sfxc[nsfxc].n = n; nsfxc++; } }
+    SDL_LockAudioDevice(adev); static int next; Voice *v = &vox[next++ % NV]; v->pcm = pcm; v->n = n; v->pos = 0; v->loop = false; v->vol = 1; v->on = true; SDL_UnlockAudioDevice(adev);
+}
+void plat_music(const char *m) {
+    if (!adev) return;
+    if (!m) { SDL_LockAudioDevice(adev); mus.on = false; SDL_UnlockAudioDevice(adev); mood[0] = 0; return; }
+    if (!strcmp(m, mood)) return; size_t n; int16_t *pcm = synth_music(m, &n); if (!pcm) return;
+    SDL_LockAudioDevice(adev); int16_t *old = mus.pcm; mus.on = false; mus.pcm = pcm; mus.n = n; mus.pos = 0; mus.loop = true; mus.vol = 1; mus.on = true; SDL_UnlockAudioDevice(adev);
+    free(old); snprintf(mood, 16, "%s", m);
+}
+void plat_set_volume(float m, float s) { vol_m = m; vol_s = s; }
+#else
 void plat_sfx(const char *n) { (void)n; }
 void plat_music(const char *m) { (void)m; }
 void plat_set_volume(float m, float s) { (void)m; (void)s; }
+#endif
 
 /* ===================================================================== online (desktop fakes)
  *   BD_PID=1001           this console's principal id (default 1001)      BD_NAME=Me
  *   BD_FRIENDS=2002:Ann,3003:Bo   the friend list (default: none)           BD_KBD=ABCDE   what the keyboard "types"
  *   HTTP goes through curl (must be installed).  BD_NONET=1 pretends Wi-Fi is off. */
+#ifdef __WIIU__
+bool plat_net_up(void) { return false; }   /* online play is not part of the Wii U port yet */
+#else
 bool plat_net_up(void) { return !getenv("BD_NONET"); }
+#endif
 int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max) {
+#ifdef __WIIU__
+    (void)myPid; (void)myName; (void)myCap; (void)out; (void)max; return -1;
+#else
     if (getenv("BD_NOFRD")) return -1;
     *myPid = getenv("BD_PID") ? (unsigned)atoi(getenv("BD_PID")) : 1001; snprintf(myName, myCap, "%s", getenv("BD_NAME") ? getenv("BD_NAME") : "Me");
     int n = 0; const char *f = getenv("BD_FRIENDS"); if (!f) return 0;
     char *cp = strdup(f), *tok = strtok(cp, ",");
     while (tok && n < max) { out[n].pid = (unsigned)atoi(tok); const char *c = strchr(tok, ':'); snprintf(out[n].name, 24, "%s", c ? c + 1 : "Friend"); n++; tok = strtok(NULL, ","); }
     free(cp); return n;
+#endif
 }
 int plat_http_code; char plat_http_dbg[64];
 int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
+#ifdef __WIIU__
+    (void)url; (void)body; (void)blen; (void)out; (void)cap; return -5;
+#else
     char path[64]; snprintf(path, sizeof path, "/tmp/bd_post_%d.txt", (int)getpid());
     FILE *f = fopen(path, "wb"); if (!f) return -4; fwrite(body, 1, blen, f); fclose(f);
     char cmd[700]; snprintf(cmd, sizeof cmd, "curl -s -m 6 -X POST --data-binary @%s '%s' 2>/dev/null", path, url);
     FILE *p = popen(cmd, "r"); if (!p) return -5; int n = (int)fread(out, 1, cap - 1, p); int rc = pclose(p); out[n > 0 ? n : 0] = 0; plat_http_code = (rc == 0 && n > 0) ? 200 : 0; return (rc == 0 && n > 0) ? n : -5;
+#endif
 }
-static pthread_t thr; static bool thr_on; static pthread_mutex_t nmx = PTHREAD_MUTEX_INITIALIZER;
+static SDL_Thread *thr; static SDL_mutex *nmx;
 struct TA { void (*fn)(void *); void *arg; }; static struct TA tas;
-static void *thr_main(void *p) { struct TA *a = p; a->fn(a->arg); return NULL; }
-bool plat_thread_start(void (*fn)(void *), void *arg) { if (thr_on) return false; tas.fn = fn; tas.arg = arg; thr_on = pthread_create(&thr, NULL, thr_main, &tas) == 0; return thr_on; }
-void plat_thread_join(void) { if (thr_on) { pthread_join(thr, NULL); thr_on = false; } }
-void plat_net_lock(void) { pthread_mutex_lock(&nmx); }
-void plat_net_unlock(void) { pthread_mutex_unlock(&nmx); }
+static int thr_main(void *p) { struct TA *a = p; a->fn(a->arg); return 0; }
+bool plat_thread_start(void (*fn)(void *), void *arg) { if (thr) return false; tas.fn = fn; tas.arg = arg; thr = SDL_CreateThread(thr_main, "bd_net", &tas); return thr != NULL; }
+void plat_thread_join(void) { if (thr) { SDL_WaitThread(thr, NULL); thr = NULL; } }
+void plat_net_lock(void) { if (!nmx) nmx = SDL_CreateMutex(); SDL_LockMutex(nmx); }
+void plat_net_unlock(void) { SDL_UnlockMutex(nmx); }
 void plat_sleep_ms(int ms) { SDL_Delay((Uint32)ms); }
 bool plat_kbd(const char *hint, char *out, int cap) { const char *k = getenv("BD_KBD"); if (!k || !*k) return false; snprintf(out, cap, "%s", k); return true; }

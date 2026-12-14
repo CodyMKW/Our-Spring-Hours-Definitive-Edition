@@ -1,0 +1,35 @@
+# Builds the Wii U port of the standalone Blossom Drop (3ds/bd/ + 3ds/source_sdl/, SDL2 on wut) into BlossomDrop.wuhb for Aroma
+# and publishes it to the "blossom-wiiu-latest" release.
+name: Build Blossom Drop (Wii U)
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+  push:
+    paths: ["3ds/bd/**", "3ds/source_sdl/**", "3ds/source/ui.c", "3ds/source/common.c", "3ds/source/synth.*", "3ds/source/plat.h", "3ds/source/game.h", "3ds/assets/orbs/**", "3ds/tools/build_bd_assets.py", "3ds/tools/build_bd_wiiu.sh", "3ds/tools/make_wiiu_art.py", "3ds/tools/make_ach_art.py", "assets/blossom/**", ".github/workflows/build-blossom-wiiu.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Wii U libraries and Python/Pillow
+        run: |
+          apt-get update -qq && apt-get install -y -qq python3 python3-pil >/dev/null
+          dkp-pacman -Syu --noconfirm
+          dkp-pacman -S --noconfirm wiiu-dev wiiu-sdl2 wiiu-sdl2_ttf
+      - name: Build the .wuhb
+        run: sh 3ds/tools/build_bd_wiiu.sh 3ds/build/wiiu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlossomDrop-wiiu
+          path: 3ds/build/wiiu/BlossomDrop.wuhb
+      - name: Publish to the "blossom-wiiu-latest" release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: blossom-wiiu-latest
+          name: Blossom Drop Wii U (latest)
+          prerelease: true
+          body: "Automatic build of the standalone Blossom Drop for the Wii U (Aroma). Copy BlossomDrop.wuhb to `wiiu/apps/` on your SD card. See 3ds/bd/wiiu/README.md."
+          files: 3ds/build/wiiu/BlossomDrop.wuhb
