@@ -20,10 +20,8 @@ jobs:
           dkp-pacman -S --noconfirm wiiu-dev wiiu-sdl2 wiiu-sdl2_ttf
       - name: Inspect network headers (temporary)
         run: |
-          dkp-pacman -Ss curl | grep -i wiiu || true
-          ls $DEVKITPRO/wut/include/nn/ac 2>&1 | head; grep -rhn "AC[A-Za-z]*(" $DEVKITPRO/wut/include/nn/ac/c_interface.h | head -30
-          grep -rln "getaddrinfo\|socket_lib_init" $DEVKITPRO/wut/include $DEVKITPRO/devkitPPC/powerpc-eabi/include 2>/dev/null | head
-          ls $DEVKITPRO/portlibs/wiiu/include | head -50; ls $DEVKITPRO/wut/lib
+          grep -n "^AC[A-Za-z]*\|AC[A-Za-z]*(" $DEVKITPRO/wut/include/nn/ac/ac_c.h | head -40
+          grep -rn "socket_lib_init\|socket_lib_finish" $DEVKITPRO/wut/include | head; ls $DEVKITPRO/wut/include/nsysnet; ls $DEVKITPRO/portlibs/wiiu/lib | grep -i "curl\|mbed\|harf"
       - name: Build the .wuhb
         run: sh 3ds/tools/build_bd_wiiu.sh build/wiiu
       - uses: actions/upload-artifact@v4
