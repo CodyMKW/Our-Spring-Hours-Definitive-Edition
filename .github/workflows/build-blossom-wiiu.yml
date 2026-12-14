@@ -19,7 +19,7 @@ jobs:
           dkp-pacman -Syu --noconfirm
           dkp-pacman -S --noconfirm wiiu-dev wiiu-sdl2 wiiu-sdl2_ttf
       - name: Build the .wuhb
-        run: sh 3ds/tools/build_bd_wiiu.sh 3ds/build/wiiu
+        run: sh 3ds/tools/build_bd_wiiu.sh build/wiiu
       - uses: actions/upload-artifact@v4
         with:
           name: BlossomDrop-wiiu
