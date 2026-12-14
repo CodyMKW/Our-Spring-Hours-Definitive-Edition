@@ -71,7 +71,7 @@ class Hub {
     if (!me || me.key !== req.k) { me = { pid: req.p, key: req.k, name: "", ch: 0, st: 0, friends: new Set(), room: "", plat: "3ds", seen: 0, joined: 0, q: [] }; this.players.set(req.p, me); }
     this.stats.polls++; const wasOn = this.wasOnline.has(me.pid) && this._online(me, now) && me.seen > 0;
     me.seen = now;
-    me.plat = req.d === "web" ? "web" : "3ds";   // clients that do not say (the 3DS game) count as 3DS
+    me.plat = req.d === "web" ? "web" : req.d === "wiiu" ? "wiiu" : "3ds";   // clients that do not say (older 3DS builds) count as 3DS
     if (req.n !== undefined) me.name = clean(req.n, 16);
     me.ch = Math.max(0, Math.min(13, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
     if (req.f !== undefined) me.friends = new Set(req.f.split(",").filter(x => /^\d{1,10}$/.test(x)).slice(0, 120));

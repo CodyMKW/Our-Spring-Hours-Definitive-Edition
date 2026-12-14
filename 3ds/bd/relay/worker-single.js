@@ -73,7 +73,7 @@ class Hub {
     if (!me || me.key !== req.k) { me = { pid: req.p, key: req.k, name: "", ch: 0, st: 0, friends: new Set(), room: "", plat: "3ds", seen: 0, joined: 0, q: [] }; this.players.set(req.p, me); }
     this.stats.polls++; const wasOn = this.wasOnline.has(me.pid) && this._online(me, now) && me.seen > 0;
     me.seen = now;
-    me.plat = req.d === "web" ? "web" : "3ds";   // clients that do not say (the 3DS game) count as 3DS
+    me.plat = req.d === "web" ? "web" : req.d === "wiiu" ? "wiiu" : "3ds";   // clients that do not say (older 3DS builds) count as 3DS
     if (req.n !== undefined) me.name = clean(req.n, 16);
     me.ch = Math.max(0, Math.min(13, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
     if (req.f !== undefined) me.friends = new Set(req.f.split(",").filter(x => /^\d{1,10}$/.test(x)).slice(0, 120));
@@ -124,7 +124,7 @@ h2{font-size:14px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);m
 .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
 .av{width:42px;height:42px;border-radius:13px;background:#ffffff14;border:1px solid var(--line);flex:none;overflow:hidden;display:grid;place-items:center;font-weight:800;color:#fff}
 .av img{width:100%;height:100%;object-fit:cover}
-.plat{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px 2px 6px;border-radius:99px;margin-left:8px;vertical-align:2px;border:1px solid transparent}.plat svg{width:12px;height:12px}.p-3ds{color:#ff9aa8;background:#e6002b26;border-color:#ff5f7a66}.p-web{color:#8fd0ff;background:#2b8cff22;border-color:#5fb0ff66}.xp{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--gold);background:#ffe9a01c;border:1px solid #ffe9a055;border-radius:99px;padding:1px 9px;margin-top:3px}
+.plat{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 8px 2px 6px;border-radius:99px;margin-left:8px;vertical-align:2px;border:1px solid transparent}.plat svg{width:12px;height:12px}.p-3ds{color:#ff9aa8;background:#e6002b26;border-color:#ff5f7a66}.p-wiiu{color:#7fe3e0;background:#13c4c022;border-color:#4fd6d266}.p-web{color:#8fd0ff;background:#2b8cff22;border-color:#5fb0ff66}.xp{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--gold);background:#ffe9a01c;border:1px solid #ffe9a055;border-radius:99px;padding:1px 9px;margin-top:3px}
 .nm{font-weight:700}.sub{font-size:12.5px;color:var(--mut)}
 .badge{margin-left:auto;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;border:1px solid transparent;white-space:nowrap}
 .b-menu{color:var(--ok);background:#6ee7a81c;border-color:#6ee7a844}.b-playing{color:var(--warn);background:#ffc46b1f;border-color:#ffc46b55}.b-starting{color:var(--blue);background:#8fc9ff1c;border-color:#8fc9ff55}
@@ -161,8 +161,8 @@ var CH=[["cody","Cody","#6fbf8a"],["uraraka","Uraraka","#f08fb0"],["joseph","Jos
 var IMG="https://raw.githubusercontent.com/CodyMKW/Our-Spring-Hours-Definitive-Edition/main/assets/blossom/chibi/";
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-var ICON={"3ds":'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 2h14a2 2 0 0 1 2 2v7H3V4a2 2 0 0 1 2-2zm1 2v5h12V4H6zM3 12h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8zm4 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm9 0v1.5h-1.5V17H16v1.5h1.5V17H19v-1.5h-1.5V14H16z"/></svg>',web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>'};
-function badge(p){p=p==="web"?"web":"3ds";return '<span class="plat p-'+p+'" title="'+(p==="web"?"Playing in a web browser":"Playing on a Nintendo 3DS")+'">'+ICON[p]+(p==="web"?"Web":"3DS")+'</span>'}
+var ICON={wiiu:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm2 0v9h14V5H5zM8 18h8v2H8z"/></svg>',"3ds":'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 2h14a2 2 0 0 1 2 2v7H3V4a2 2 0 0 1 2-2zm1 2v5h12V4H6zM3 12h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8zm4 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm9 0v1.5h-1.5V17H16v1.5h1.5V17H19v-1.5h-1.5V14H16z"/></svg>',web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>'};
+function badge(p){p=p==="web"||p==="wiiu"?p:"3ds";var T={web:["Web","Playing in a web browser"],wiiu:["Wii U","Playing on a Nintendo Wii U"],"3ds":["3DS","Playing on a Nintendo 3DS"]}[p];return '<span class="plat p-'+p+'" title="'+T[1]+'">'+ICON[p]+T[0]+'</span>'}
 function ch(i){return CH[i]||CH[0]}
 function av(i){var c=ch(i);return '<div class="av" style="background:'+c[2]+'33"><img src="'+IMG+c[0]+'.png" alt="" onerror="this.remove()"><span style="position:absolute"></span></div>'}
 function dur(s){s=Math.max(0,s|0);if(s<60)return s+"s";if(s<3600)return Math.floor(s/60)+"m "+s%60+"s";var h=Math.floor(s/3600);if(h<48)return h+"h "+Math.floor(s%3600/60)+"m";return Math.floor(h/24)+"d "+h%24+"h"}
@@ -172,7 +172,7 @@ var EV={join:["👋","joined"],challenge:["⚔️","challenged"],declined:["🚫
 function render(d){
  $("pill").className="pill ok";$("pt").textContent="Relay online";
  var pl=d.players.slice().sort(function(a,b){return b.since-a.since}),S=d.stats;
- $("s-on").textContent=d.online;var n3=pl.filter(function(p){return p.plat!="web"}).length,nw=pl.length-n3;$("s-on2").innerHTML=n3+" on 3DS &middot; "+nw+" on web";
+ $("s-on").textContent=d.online;var nw=pl.filter(function(p){return p.plat=="web"}).length,nu=pl.filter(function(p){return p.plat=="wiiu"}).length,n3=pl.length-nw-nu;$("s-on2").innerHTML=n3+" on 3DS &middot; "+nu+" on Wii U &middot; "+nw+" on web";
  $("s-pl").textContent=d.matches.length;$("s-pl2").textContent=d.matches.length*2+" players battling";
  $("s-m").textContent=S.matches;$("s-m2").textContent=S.finished+" finished";$("s-pk").textContent=S.peak;
  $("c-on").textContent=d.online;$("c-m").textContent=d.matches.length;

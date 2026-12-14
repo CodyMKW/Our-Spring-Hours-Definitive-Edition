@@ -5,6 +5,9 @@
 #include <string.h>
 #include "bd.h"
 
+#ifndef BD_PLATFORM
+#define BD_PLATFORM "3ds"     /* what the relay shows next to our name: 3ds, wiiu (web clients say web) */
+#endif
 #ifndef BD_RELAY_URL
 #define BD_RELAY_URL "http://bdonlinerelay.codymkw.workers.dev/"     /* replaced by sdmc:/3ds/BlossomDrop/online.txt, or at build time with -DBD_RELAY_URL */
 #endif
@@ -94,7 +97,7 @@ static void worker(void *arg) {
     while (!stop) {
         uint64_t t0 = plat_time_ms(); int len = 0;
         plat_net_lock();
-        len += snprintf(req + len, sizeof req - len, "p=%u\nk=%s\nn=%s\nc=%d\ns=%d\na=%ld\nr=%s\n", myPid, key, myName, selfCh, selfSt, lastSeq, room);
+        len += snprintf(req + len, sizeof req - len, "p=%u\nk=%s\nn=%s\nc=%d\ns=%d\na=%ld\nr=%s\nd=%s\n", myPid, key, myName, selfCh, selfSt, lastSeq, room, BD_PLATFORM);
         if (tick % 20 == 0) { len += snprintf(req + len, sizeof req - len, "f="); for (int i = 0; i < frN; i++) len += snprintf(req + len, sizeof req - len, "%s%u", i ? "," : "", fr[i].pid); len += snprintf(req + len, sizeof req - len, "\n"); }
         for (int i = 0; i < outN; i++) { if (len > (int)sizeof req - 2400) break; outq[i].fl = true; len += snprintf(req + len, sizeof req - len, "m=%u|%s|%s\n", outq[i].to, outq[i].type, outq[i].data); }
         plat_net_unlock();

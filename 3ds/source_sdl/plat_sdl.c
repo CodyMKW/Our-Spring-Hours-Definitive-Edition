@@ -36,6 +36,14 @@ static TTF_Font *font(float size) {
 /* Wii U (Aroma .wuhb): the same SDL2 backend; see 3ds/bd/wiiu/README.md. Assets are looked up in the .wuhb's content
  * folder first, then in the app's folder on the SD card. */
 #define WIIU_SD "fs:/vol/external01/wiiu/apps/BlossomDrop"
+#include <curl/curl.h>
+#include <nn/ac/ac_c.h>
+/* Layout on the 1280x720 picture (the GamePad shows a copy of it): the 3DS top screen on the left at 1.7x, the touch screen on the right at 1.7x. */
+#define W_SC 1.7f
+#define W_AX 16
+#define W_AY 164
+#define W_BX 720
+#define W_BY 164
 static const char *WROOTS[] = { "fs:/vol/content", "/vol/content", "romfs:", WIIU_SD "/content", NULL };
 static SDL_GameController *pads[8]; static int npads; static SDL_AudioDeviceID adev;
 static float finger_x, finger_y; static bool finger_down;
@@ -92,6 +100,7 @@ bool plat_init(int argc, char **argv) {
     TTF_Init();
     for (int i = 0; !fontpath && CANDS[i]; i++) { FILE *f = fopen(CANDS[i], "rb"); if (f) { fclose(f); fontpath = CANDS[i]; } }
 #ifdef __WIIU__
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     win = SDL_CreateWindow("Blossom Drop", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_FULLSCREEN);
     if (!win) { wlog("window: %s", SDL_GetError()); return false; }
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
@@ -105,7 +114,11 @@ bool plat_init(int argc, char **argv) {
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
 #endif
     if (!ren) { plat_log("renderer: %s", SDL_GetError()); return false; }
+#ifdef __WIIU__
+    SDL_RenderSetLogicalSize(ren, 1280, 720);
+#else
     SDL_RenderSetLogicalSize(ren, 400, 480);
+#endif
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     scr[0] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 400, 240);
     scr[1] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 320, 240);
@@ -124,12 +137,16 @@ static uint32_t keybit(const char *n) {
     return 0;
 }
 static void save_shot(const char *path) {
-    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, 400, 480, 32, SDL_PIXELFORMAT_RGBA32);
+    int w, h; SDL_GetRendererOutputSize(ren, &w, &h);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
     SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, s->pixels, s->pitch);
-    stbi_write_png(path, 400, 480, 4, s->pixels, s->pitch); SDL_FreeSurface(s);
+    stbi_write_png(path, w, h, 4, s->pixels, s->pitch); SDL_FreeSurface(s);
 }
 static bool shot_pending; static char shot_name[256];
 
+#ifdef __WIIU__
+static void wiiu_compose(void);
+#endif
 bool plat_frame_begin(void) {
     uint32_t prevh = in.held; bool pth = in.touch_held;
     SDL_Event e; while (SDL_PollEvent(&e)) {
@@ -152,10 +169,9 @@ bool plat_frame_begin(void) {
         if (lx < -16000) held |= K_LEFT; if (lx > 16000) held |= K_RIGHT; if (ly < -16000) held |= K_UP; if (ly > 16000) held |= K_DOWN;
         if (SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) held |= K_ZL; if (SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) held |= K_ZR;
     }
-    if (finger_down) {   /* the GamePad shows a copy of the TV picture: the 400x480 game sits centred, scaled to the TV's height */
-        int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); float sc = fminf((float)ow / 400, (float)oh / 480), cw = 400 * sc / ow;
-        float lx = (finger_x - (1 - cw) / 2) / cw * 400, ly = finger_y * 480 - 240, lxb = lx - 40;
-        if (lxb >= 0 && lxb < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lxb; ty = (int)ly; }
+    if (finger_down) {   /* the GamePad shows a copy of the whole 1280x720 picture; the touch screen sits at (W_BX, W_BY) at W_SC x */
+        float lx = (finger_x * 1280 - W_BX) / W_SC, ly = (finger_y * 720 - W_BY) / W_SC;
+        if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
     }
 #endif
     if (script) {
@@ -185,8 +201,12 @@ bool plat_frame_begin(void) {
 }
 void plat_frame_end(void) {
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
+#ifdef __WIIU__
+    wiiu_compose();
+#else
     SDL_Rect a = { 0, 0, 400, 240 }, b = { 40, 240, 320, 240 };
     SDL_RenderCopy(ren, scr[0], NULL, &a); SDL_RenderCopy(ren, scr[1], NULL, &b);
+#endif
     if (shot_pending) { save_shot(shot_name); shot_pending = false; plat_log("shot %s", shot_name); }
     SDL_RenderPresent(ren);
 #ifndef __WIIU__
@@ -282,6 +302,25 @@ void plat_text(float x, float y, float size, uint32_t c, int fl, const char *s) 
     tint_set(tc[i].t, c); SDL_RenderCopyF(ren, tc[i].t, NULL, &d);
 }
 
+#ifdef __WIIU__
+/* Wii U screen: a pink backdrop with drifting petals, a header with the logo, the two 3DS screens in frames and a footer with the controls. */
+static void wiiu_compose(void) {
+    static Img *logo; static bool tried; if (!tried) { logo = plat_img_load("bd_logo"); tried = true; }
+    float t = SDL_GetTicks() / 1000.0f;
+    plat_rect_grad(0, 0, 1280, 720, RGB(255, 196, 218), RGB(176, 120, 200));
+    for (int i = 0; i < 14; i++) { float x = fmodf(i * 211 + t * (12 + i % 5 * 4), 1380) - 50, y = fmodf(i * 97 + t * (20 + i % 4 * 8), 800) - 40; plat_circle(x, y, 26 + (i % 4) * 14, RGBA(255, 255, 255, 26)); }
+    if (logo) plat_img_draw(logo, 36, 2, 0.66f, 0.66f, 0, RGB(255, 255, 255));
+    plat_text(206, 32, 58, RGB(255, 255, 255), T_SHADOW, "Blossom Drop"); plat_text(208, 98, 24, RGB(255, 240, 248), T_SHADOW, "Wii U Edition  -  made by CodyMKW");
+    plat_rrect(W_AX - 8, W_AY - 8, 400 * W_SC + 16, 240 * W_SC + 16, 20, RGBA(60, 20, 70, 150)); plat_rrect(W_BX - 8, W_BY - 8, 320 * W_SC + 16, 240 * W_SC + 16, 20, RGBA(60, 20, 70, 150));
+    SDL_FRect a = { W_AX, W_AY, 400 * W_SC, 240 * W_SC }, b = { W_BX, W_BY, 320 * W_SC, 240 * W_SC };
+    SDL_RenderCopyF(ren, scr[0], NULL, &a); SDL_RenderCopyF(ren, scr[1], NULL, &b);
+    plat_text(W_AX + 400 * W_SC / 2, W_AY + 240 * W_SC + 18, 20, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Top screen");
+    plat_text(W_BX + 320 * W_SC / 2, W_BY + 240 * W_SC + 18, 20, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Touch screen  -  tap it on the GamePad");
+    plat_rrect(16, 650, 1248, 52, 16, RGBA(60, 20, 70, 140));
+    plat_text(640, 662, 24, RGB(255, 240, 248), T_CENTER, "A / B / X / Y   Buttons     D-pad or Left stick   Move     L / R   Shoulders     +   Start     -   Select");
+}
+#endif
+
 /* ---- storage / assets */
 bool plat_store_read(const char *n, char **d, size_t *len) {
     char p[1024]; snprintf(p, sizeof p, "%s/%s", savedir, n); FILE *f = fopen(p, "rb"); if (!f) return false;
@@ -321,7 +360,19 @@ void plat_set_volume(float m, float s) { (void)m; (void)s; }
  *   BD_FRIENDS=2002:Ann,3003:Bo   the friend list (default: none)           BD_KBD=ABCDE   what the keyboard "types"
  *   HTTP goes through curl (must be installed).  BD_NONET=1 pretends Wi-Fi is off. */
 #ifdef __WIIU__
-bool plat_net_up(void) { return false; }   /* online play is not part of the Wii U port yet */
+static int net_state;   /* 0 = not tried, 1 = connected, -1 = no network */
+bool plat_net_up(void) {
+    if (!net_state) {
+        net_state = -1;
+        if (ACInitialize() >= 0) {
+            ACConfigId id; BOOL ok = FALSE; ACIsApplicationConnected(&ok);
+            if (!ok && ACGetStartupId(&id) >= 0) { ACConnectWithConfigId(id); ACIsApplicationConnected(&ok); }
+            net_state = ok ? 1 : -1; wlog("network: %s", ok ? "connected" : "no connection");
+        } else wlog("network: ACInitialize failed");
+        if (net_state > 0) curl_global_init(CURL_GLOBAL_DEFAULT);
+    }
+    return net_state > 0;
+}
 #else
 bool plat_net_up(void) { return !getenv("BD_NONET"); }
 #endif
@@ -338,9 +389,22 @@ int plat_friends(unsigned *myPid, char *myName, int myCap, Friend *out, int max)
 #endif
 }
 int plat_http_code; char plat_http_dbg[64];
+#ifdef __WIIU__
+static size_t wiiu_sink(char *p, size_t sz, size_t nm, void *u) { struct { char *o; int cap, n; } *k = u; size_t n = sz * nm; if ((int)n > k->cap - k->n) n = (size_t)(k->cap - k->n); memcpy(k->o + k->n, p, n); k->n += (int)n; return sz * nm; }
+#endif
 int plat_http_post(const char *url, const char *body, int blen, char *out, int cap) {
 #ifdef __WIIU__
-    (void)url; (void)body; (void)blen; (void)out; (void)cap; return -5;
+    struct Sink { char *o; int cap, n; } sk = { out, cap - 1, 0 };
+    CURL *c = curl_easy_init(); if (!c) return -5;
+    struct curl_slist *h = curl_slist_append(NULL, "Content-Type: text/plain");
+    curl_easy_setopt(c, CURLOPT_URL, url); curl_easy_setopt(c, CURLOPT_HTTPHEADER, h); curl_easy_setopt(c, CURLOPT_POST, 1L);
+    curl_easy_setopt(c, CURLOPT_POSTFIELDS, body); curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE, (long)blen);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, 6L); curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 5L); curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L); curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wiiu_sink); curl_easy_setopt(c, CURLOPT_WRITEDATA, &sk);
+    CURLcode rc = curl_easy_perform(c); long code = 0; curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+    curl_slist_free_all(h); curl_easy_cleanup(c); out[sk.n] = 0; plat_http_code = (int)code; snprintf(plat_http_dbg, sizeof plat_http_dbg, "curl %d", (int)rc);
+    return (rc == CURLE_OK && code == 200 && sk.n > 0) ? sk.n : -5;
 #else
     char path[64]; snprintf(path, sizeof path, "/tmp/bd_post_%d.txt", (int)getpid());
     FILE *f = fopen(path, "wb"); if (!f) return -4; fwrite(body, 1, blen, f); fclose(f);
@@ -356,4 +420,33 @@ void plat_thread_join(void) { if (thr) { SDL_WaitThread(thr, NULL); thr = NULL; 
 void plat_net_lock(void) { if (!nmx) nmx = SDL_CreateMutex(); SDL_LockMutex(nmx); }
 void plat_net_unlock(void) { SDL_UnlockMutex(nmx); }
 void plat_sleep_ms(int ms) { SDL_Delay((Uint32)ms); }
+#ifdef __WIIU__
+/* On-screen keyboard (A-Z, 0-9): touch the keys or use the D-pad + A; B = delete, + = OK, - = cancel. */
+bool plat_kbd(const char *hint, char *out, int cap) {
+    static const char *KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; char buf[24]; int len = 0, sel = 0; buf[0] = 0; if (cap > 23) cap = 23;
+    for (;;) {
+        plat_frame_end(); if (!plat_frame_begin()) return false;
+        const Input *i = plat_input(); int nk = 36;
+        if (i->down & K_LEFT) sel = (sel + nk + 35) % 37; if (i->down & K_RIGHT) sel = (sel + 1) % 37;
+        if (i->down & K_UP) sel = sel >= 10 ? sel - 10 : sel; if (i->down & K_DOWN) sel = sel + 10 < 36 ? sel + 10 : (sel < 36 ? 36 : sel);
+        int pick = -1; if (i->down & K_A) pick = sel;
+        for (int k = 0; k < 36; k++) { int x = 10 + (k % 10) * 30, y = 52 + (k / 10) * 36; if (i->touch_down && i->tx >= x && i->tx < x + 28 && i->ty >= y && i->ty < y + 32) { pick = k; sel = k; } }
+        if (pick >= 0 && pick < 36 && len < cap - 1) { buf[len++] = KEYS[pick]; buf[len] = 0; plat_sfx("tap"); }
+        bool del = (i->down & K_B) != 0, ok = (i->down & K_START) != 0, cancel = (i->down & K_SELECT) != 0;
+        if (pick == 36) ok = true;
+        if (i->touch_down && i->ty >= 190) { if (i->tx < 100) del = true; else if (i->tx < 210) cancel = true; else ok = true; }
+        if (del && len > 0) buf[--len] = 0;
+        if (cancel) return false; if (ok && len > 0) { snprintf(out, cap, "%s", buf); return true; }
+        plat_target(0); plat_rect_grad(0, 0, 400, 240, RGB(255, 226, 236), RGB(255, 170, 200));
+        plat_text(200, 40, 18, RGB(92, 44, 78), T_CENTER, hint); plat_rrect(90, 90, 220, 54, 14, RGBA(255, 255, 255, 220));
+        plat_text(200, 100, 34, RGB(92, 44, 78), T_CENTER, buf[0] ? buf : "_"); plat_text(200, 170, 14, RGB(120, 60, 100), T_CENTER, "A: type   B: delete   +: OK   -: cancel");
+        plat_target(1); plat_rect_grad(0, 0, 320, 240, RGB(70, 40, 90), RGB(40, 20, 60));
+        for (int k = 0; k < 36; k++) { int x = 10 + (k % 10) * 30, y = 52 + (k / 10) * 36; plat_rrect(x, y, 28, 32, 8, k == sel ? RGB(255, 143, 180) : RGBA(255, 255, 255, 60)); char c[2] = { KEYS[k], 0 }; plat_text(x + 14, y + 6, 20, RGB(255, 255, 255), T_CENTER, c); }
+        plat_rrect(10, 196, 90, 32, 8, RGBA(255, 255, 255, 60)); plat_text(55, 202, 16, RGB(255, 255, 255), T_CENTER, "Delete");
+        plat_rrect(115, 196, 90, 32, 8, RGBA(255, 255, 255, 60)); plat_text(160, 202, 16, RGB(255, 255, 255), T_CENTER, "Cancel");
+        plat_rrect(220, 196, 90, 32, 8, sel == 36 ? RGB(255, 143, 180) : RGB(120, 200, 140)); plat_text(265, 202, 16, RGB(255, 255, 255), T_CENTER, "OK");
+    }
+}
+#else
 bool plat_kbd(const char *hint, char *out, int cap) { const char *k = getenv("BD_KBD"); if (!k || !*k) return false; snprintf(out, cap, "%s", k); return true; }
+#endif

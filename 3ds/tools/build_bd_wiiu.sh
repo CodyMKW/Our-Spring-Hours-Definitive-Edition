@@ -11,11 +11,11 @@ python3 tools/make_wiiu_art.py "$OUT/art"
 mkdir -p "$OUT/content/gfx"; cp "$OUT"/assets/gfx/*.png "$OUT/content/gfx/"; cp bd/wiiu/font.ttf "$OUT/content/font.ttf"
 PKG=$DEVKITPRO/portlibs/wiiu/bin/powerpc-eabi-pkg-config
 export PKG_CONFIG_PATH=$DEVKITPRO/portlibs/wiiu/lib/pkgconfig:$DEVKITPRO/portlibs/ppc/lib/pkgconfig
-powerpc-eabi-gcc -O2 -mcpu=750 -meabi -mhard-float -DESPRESSO -D__WIIU__ -D__WUT__ -D_GNU_SOURCE -ffunction-sections -fdata-sections \
+powerpc-eabi-gcc -O2 -mcpu=750 -meabi -mhard-float -DESPRESSO -D__WIIU__ -DBD_PLATFORM=\"wiiu\" -D__WUT__ -D_GNU_SOURCE -ffunction-sections -fdata-sections \
   -Isource -Ibd/source -Ithird_party/stb -Isource_sdl -I$DEVKITPRO/wut/include -I$DEVKITPRO/portlibs/wiiu/include -I$DEVKITPRO/portlibs/wiiu/include/SDL2 -I$DEVKITPRO/portlibs/ppc/include \
   bd/source/bd_main.c bd/source/bd_game.c bd/source/bd_net.c bd/source/bd_ach.c source/synth.c source/ui.c source/common.c source_sdl/plat_sdl.c \
   -specs=$DEVKITPRO/wut/share/wut.specs -Wl,--gc-sections -L$DEVKITPRO/wut/lib -L$DEVKITPRO/portlibs/wiiu/lib -L$DEVKITPRO/portlibs/ppc/lib \
-  $($PKG --libs --static SDL2_ttf 2>/dev/null || echo "-lSDL2_ttf -lharfbuzz -lfreetype -lbz2 -lpng -lz") $($PKG --libs --static sdl2 2>/dev/null || echo "-lSDL2") -lwut -lm -o "$OUT/BlossomDrop.elf"
+  $($PKG --libs --static SDL2_ttf 2>/dev/null || echo "-lSDL2_ttf -lharfbuzz -lfreetype -lbz2 -lpng -lz") $($PKG --libs --static sdl2 2>/dev/null || echo "-lSDL2") $($PKG --libs --static libcurl 2>/dev/null || echo "-lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz") -lwut -lm -o "$OUT/BlossomDrop.elf"
 elf2rpl "$OUT/BlossomDrop.elf" "$OUT/BlossomDrop.rpx"
 wuhbtool "$OUT/BlossomDrop.rpx" "$OUT/BlossomDrop.wuhb" --content="$OUT/content" --name="Blossom Drop" --short-name="Blossom Drop" --author="CodyMKW" \
   --icon="$OUT/art/icon.png" --tv-image="$OUT/art/tv.png" --drc-image="$OUT/art/drc.png"
