@@ -1,12 +1,12 @@
 #!/bin/sh
 # Builds the 3ds-Achievements pack for the standalone Blossom Drop:
 #   build_ach_pack.sh BlossomDrop.elf BlossomDrop.smdh OUT_DIR [nm] [TRACKER_REPO_DIR]
-# OUT_DIR/00040000000F7A02/ gets definitions.txt, title.smdh, hero.bin, trophy.bin, icons.bin (copy that
+# OUT_DIR/000400000F7A0200/ gets definitions.txt, title.smdh, hero.bin, trophy.bin, icons.bin (copy that
 # folder to /achievements/games/ on the SD card) and OUT_DIR/BlossomDrop-achievements.zip holds it.
 # hero/trophy/icons are made with the tools of LiamTrader43/3ds-Achievements (cloned if no dir is given).
 set -e
 ELF=$1; SMDH=$2; OUT=$3; NM=${4:-arm-none-eabi-nm}; TR=$5
-T=00040000000F7A02; HERE=$(cd "$(dirname "$0")" && pwd); G=$OUT/$T; ART=$OUT/art
+T=000400000F7A0200; HERE=$(cd "$(dirname "$0")" && pwd); G=$OUT/$T; ART=$OUT/art
 mkdir -p "$G"
 python3 "$HERE/gen_ach_defs.py" "$ELF" "$OUT" "$NM"
 cp "$SMDH" "$G/title.smdh"
