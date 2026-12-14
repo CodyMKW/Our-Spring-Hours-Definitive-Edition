@@ -38,7 +38,7 @@ export OUTPUT := $(CURDIR)/$(TARGET)
 export TOPDIR := $(CURDIR)
 export VPATH  := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
 export DEPSDIR := $(CURDIR)/$(BUILD)
-CFILES   := bd_main.c bd_game.c bd_net.c plat_3ds.c ui.c common.c synth.c
+CFILES   := bd_main.c bd_game.c bd_net.c bd_ach.c plat_3ds.c ui.c common.c synth.c
 export OFILES := $(CFILES:.c=.o)
 export LD := $(CC)
 export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) $(foreach dir,$(LIBDIRS),-I$(dir)/include) -I$(CURDIR)/$(BUILD)

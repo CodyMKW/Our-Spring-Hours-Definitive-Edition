@@ -61,3 +61,10 @@ Title screen -> **Online - play with friends**.
 * **Info** button: relay URL, connection state, ping, friend count, last error - use it first if something doesn't connect.
 * **New files:** `source/bd_net.c/.h` (client + background thread + text protocol), `plat_3ds.c` additions (`plat_friends` via frd:u, `plat_http_post` via httpc with certificate checks off, `plat_kbd` via swkbd), `bd_game.c` (`M_ONLINE`: snapshot encode/apply, mirror jar, attack/over/final messages), `bd_main.c` (`flow_online`, challenge/accept/rematch).
 * **Status:** logic verified with two desktop instances through a local relay (challenge, accept, countdown, live mirror, stones, result, rematch screen). **Not yet tried on real 3DS hardware** (HTTPS to workers.dev, the friend service and the keyboard are the parts to watch).
+
+## Achievements
+
+24 achievements (First Bloom, Cherry Tree, Chain Reaction, Garden Master, Insane Challenge, Online Champion, ...). Earned ones pop up after a match; see all of them (and your points) in **Records -> Achievements** (touch the button or press Y). Progress is saved in `bd_ach.txt` next to the other save files; achievements you already earned are granted retroactively from your stats on first launch. "Erase everything" in Options resets them.
+
+### 3ds-Achievements tracker (experimental, untested on hardware)
+The game keeps a block of memory (`bd_ach_mem`: magic `ACH1`, then one u32 per achievement, 1 = earned) so the [3ds-Achievements](https://github.com/LiamTrader43/3ds-Achievements) sysmodule can watch it. CI builds `definitions.txt` for title ID `00040000000F7A02` with `3ds/tools/gen_ach_defs.py BlossomDrop.elf OUT_DIR [nm]` (reads the symbol address from the ELF) and attaches it to the `blossom-3ds-latest` release. Line format: `ID address size expected name | description | points`. To use it, the file would be placed/PR'd under `achievements/00040000000F7A02/definitions.txt` in that project; check the format against an existing game's file there.

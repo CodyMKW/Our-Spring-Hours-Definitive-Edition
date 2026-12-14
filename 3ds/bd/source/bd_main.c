@@ -2,6 +2,7 @@
  * select / collection, records, options and how-to-play. The jar engine and the match screen live in bd_game.c. */
 #include "bd.h"
 #include "bd_net.h"
+#include "bd_ach.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -156,6 +157,16 @@ static void unlock_top(void *u) {
 static void check_unlocks(unsigned before) {
     for (int i = 0; i < NCH; i++) if (unlocked(i) && !(before & (1u << i))) { const char *l[1] = { "Awesome!" }; plat_sfx("bloom"); btn_menu("Unlocked!", l, 1, unlock_top, &i, 0); }
 }
+static void ach_top(void *u) {
+    int i = *(int *)u; static float t; t += 1.0f / 60; backdrop_top(ui_time);
+    for (int k = 0; k < 12; k++) { float a = t * 0.6f + k * 0.5236f; plat_line(200, 110, 200 + cosf(a) * 260, 110 + sinf(a) * 260, 12, RGBA(255, 236, 160, 36)); }
+    ui_card(40, 50, 320, 130, 18, RGBA(20, 8, 30, 205)); plat_text(200, 60, 16, RGB(255, 236, 160), T_CENTER | T_SHADOW, "ACHIEVEMENT UNLOCKED");
+    plat_circle(200, 112, 26, RGB(255, 214, 120)); plat_circle(200, 112, 21, RGB(255, 240, 170)); plat_text(200, 98, 26, RGB(160, 90, 30), T_CENTER, "*");
+    plat_text(200, 142, 20, RGB(255, 245, 250), T_CENTER | T_SHADOW, ACH[i].name); char b[96]; snprintf(b, 96, "%s  (+%d)", ACH[i].desc, ACH[i].pts); plat_text(200, 164, 11, RGB(255, 210, 225), T_CENTER, b);
+}
+static void show_achievements(void) {   /* popups for anything newly earned */
+    int i; while ((i = ach_pop_new()) >= 0) { const char *l[1] = { "Nice!" }; plat_sfx("bloom"); btn_menu("Achievement!", l, 1, ach_top, &i, 0); }
+}
 static unsigned unlock_mask(void) { unsigned m = 0; for (int i = 0; i < NCH; i++) if (unlocked(i)) m |= 1u << i; return m; }
 static void ending_top(void *u) {
     static float t; t += 1.0f / 60; (void)u; plat_rect_grad(0, 0, 400, 240, RGB(255, 226, 236), RGB(255, 170, 200));
@@ -165,7 +176,7 @@ static void ending_top(void *u) {
 }
 static void story_ending(int pch) {
     const char *l[1] = { "Back to the title" }; (void)pch; plat_sfx("bloom"); bd_music("hope");
-    ST.storyDone++; stats_save(); btn_menu("Story complete!", l, 1, ending_top, NULL, 0);
+    ST.storyDone++; stats_save(); ach_check(NULL, NULL); btn_menu("Story complete!", l, 1, ending_top, NULL, 0); show_achievements();
 }
 
 static void rep_top(void *u) { (void)u; backdrop_top(ui_time); Img *lg = img_get("bd_logo"); if (lg) plat_img_draw(lg, 84, 4, 1, 1, 0, RGB(255, 255, 255)); }
@@ -176,7 +187,7 @@ static int play_and_result(const MatchCfg *c, const char *label, MatchResult *ou
     MatchResult r = bd_match(c); *out = r; if (r.result == R_QUIT) return -1;
     if (c->mode == M_STORY && r.result == R_WIN && c->stage > ST.cleared) { ST.cleared = c->stage; stats_save(); }
     bd_music(r.result == R_WIN ? "hope" : "sorrow");
-    check_unlocks(before);
+    ach_check(c, &r); check_unlocks(before); show_achievements();
     ResCtx x = { c, r, r.timeup, 0, 0 };
     if (c->mode == M_STORY) {   /* returns SR_NEXT / SR_RETRY / SR_MAP / SR_TITLE */
         bool win = r.result == R_WIN; const char *wl[3] = { c->stage >= NSTAGE ? "Finish story" : "Next stage", "Retry stage", "Stage map" }, *ll[3] = { "Retry stage", "Stage map", "Back to title" };
@@ -264,10 +275,42 @@ static void flow_story(void) {
 }
 
 /* ============================================================== records / options / how to play */
+
+static void achievements_screen(void) {
+    int sel = 0, top = 0; fade_in();
+    while (ui_frame()) {
+        const Input *in = plat_input(); if ((in->down & K_B) || (in->touch_up && in->ty < 28 && in->tx > 266)) return;
+        if (in->down & K_UP) sel = sel > 0 ? sel - 1 : NACH - 1; if (in->down & K_DOWN) sel = sel + 1 < NACH ? sel + 1 : 0;
+        for (int i = 0; i < 6; i++) if (ui_hit(8, 34 + i * 33, 296, 30)) sel = top + i;
+        if (ui_hit(300, 34, 20, 96) && top > 0) { top--; sel = top; } if (ui_hit(300, 134, 20, 96) && top + 6 < NACH) { top++; sel = top + 5; }
+        if (sel < top) top = sel; if (sel > top + 5) top = sel - 5;
+        char b[96]; int got = ach_count();
+        plat_target(0); backdrop_top(ui_time); panel_title(90, 8, 220, "Achievements");
+        ui_card(30, 40, 340, 62, 14, RGBA(255, 255, 255, 190)); snprintf(b, 96, "%d / %d unlocked", got, NACH); plat_text(46, 46, 20, RGB(92, 44, 78), 0, b);
+        snprintf(b, 96, "%d / %d points", ach_points(), ach_total_points()); plat_text(354, 50, 14, RGB(150, 70, 110), T_RIGHT, b);
+        plat_rrect(46, 78, 308, 12, 6, RGBA(150, 70, 110, 70)); if (got) plat_rrect(46, 78, 308.0f * got / NACH, 12, 6, RGB(255, 143, 180));
+        ui_card(30, 112, 340, 112, 14, RGBA(20, 8, 30, 190)); bool h = ach_has(sel);
+        plat_circle(66, 168, 24, h ? RGB(255, 214, 120) : RGBA(255, 255, 255, 50)); plat_circle(66, 168, 19, h ? RGB(255, 240, 170) : RGBA(255, 255, 255, 30)); plat_text(66, 153, 26, h ? RGB(160, 90, 30) : RGB(150, 130, 170), T_CENTER, h ? "*" : "?");
+        plat_text(104, 124, 20, h ? RGB(255, 236, 160) : RGB(220, 205, 230), T_SHADOW, ACH[sel].name); ui_text_box(104, 152, 256, 14, RGB(255, 235, 245), ACH[sel].desc, 3);
+        snprintf(b, 96, "%d points  -  %s", ACH[sel].pts, h ? "earned" : "locked"); plat_text(104, 200, 13, h ? RGB(190, 255, 210) : RGB(255, 190, 200), 0, b);
+        plat_target(1); ui_bg_bottom(ui_time); plat_rect(0, 0, 320, 30, RGBA(255, 255, 255, 18)); plat_text(14, 6, 17, RGB(255, 214, 228), T_SHADOW, "All achievements");
+        plat_rrect(266, 5, 46, 21, 10, RGBA(255, 255, 255, 46)); plat_text(289, 8, 14, RGB(255, 235, 245), T_CENTER, "Back");
+        for (int i = 0; i < 6 && top + i < NACH; i++) {
+            int k = top + i; float y = 34 + i * 33; bool e = ach_has(k), s = k == sel;
+            if (s) plat_rrect(7, y - 1, 298, 32, 10, RGB(255, 143, 180)); ui_card(8, y, 296, 30, 9, e ? RGBA(255, 244, 214, 235) : RGBA(255, 255, 255, 34));
+            plat_circle(26, y + 15, 10, e ? RGB(255, 200, 90) : RGBA(255, 255, 255, 50));
+            plat_text(44, y + 7, 14, e ? RGB(92, 44, 78) : RGB(190, 175, 205), 0, e || s ? ACH[k].name : "? ? ?");
+            snprintf(b, 96, "%d", ACH[k].pts); plat_text(296, y + 8, 13, e ? RGB(160, 90, 30) : RGB(170, 150, 180), T_RIGHT, b);
+        }
+        plat_text(310, 70, 14, RGB(255, 238, 246), T_CENTER, "^"); plat_text(310, 170, 14, RGB(255, 238, 246), T_CENTER, "v");
+        fade_draw();
+    }
+}
 static void records(void) {
     fade_in(); char b[64];
     while (ui_frame()) {
         const Input *in = plat_input(); if (in->down & K_B) return; if (in->touch_up && in->ty < 28 && in->tx > 266) return;
+        if ((in->down & K_Y) || ui_hit(156, 4, 104, 24)) { achievements_screen(); fade_in(); continue; }
         plat_target(0); backdrop_top(ui_time); panel_title(100, 8, 200, "Records");
         static const char *lbl[8] = { "Games played", "Best score", "Biggest orb", "Best combo", "Story stages", "Versus wins", "Versus losses", "Stones sent" };
         int val[8] = { ST.games, ST.best, ST.maxTier, ST.bestCombo, ST.cleared, ST.wins, ST.losses, ST.sent };
@@ -277,8 +320,9 @@ static void records(void) {
             plat_text(x + 10, y + 16, 22, RGB(92, 44, 78), 0, b);
         }
         plat_text(200, 232, 11, RGB(150, 70, 110), T_CENTER, ST.storyDone ? "Story cleared!" : "Clear all 8 story stages to finish the story");
-        plat_target(1); ui_bg_bottom(ui_time); plat_rect(0, 0, 320, 30, RGBA(255, 255, 255, 18)); plat_text(14, 6, 17, RGB(255, 214, 228), T_SHADOW, "Best score per character");
+        plat_target(1); ui_bg_bottom(ui_time); plat_rect(0, 0, 320, 30, RGBA(255, 255, 255, 18)); plat_text(14, 6, 15, RGB(255, 214, 228), T_SHADOW, "Best per character");
         plat_rrect(266, 5, 46, 21, 10, RGBA(255, 255, 255, 46)); plat_text(289, 8, 14, RGB(255, 235, 245), T_CENTER, "Back");
+        plat_rrect(156, 5, 104, 21, 10, RGB(255, 143, 180)); plat_text(208, 8, 13, RGB(255, 255, 255), T_CENTER, "Achievements");
         for (int i = 0; i < NCH; i++) {
             float x = 8 + (i / 7) * 156, y = 34 + (i % 7) * 29; bool u = unlocked(i); ui_card(x, y, 150, 26, 9, RGBA(255, 255, 255, 34));
             thumb(i, x + 2, y + 1, 24, !u); plat_text(x + 30, y + 5, 13, u ? RGB(255, 238, 246) : RGB(170, 150, 180), 0, u ? CH[i].name : "???");
@@ -297,8 +341,8 @@ static void options(void) {
         if (row < 2) { if ((in->down & K_LEFT) && *v[row] > 0) { (*v[row])--; ch = true; } if ((in->down & K_RIGHT) && *v[row] < 10) { (*v[row])++; ch = true; } }
         for (int i = 0; i < 2; i++) { if (ui_hit(20, 50 + i * 54, 40, 40) && *v[i] > 0) { (*v[i])--; ch = true; row = i; } if (ui_hit(260, 50 + i * 54, 40, 40) && *v[i] < 10) { (*v[i])++; ch = true; row = i; } if (ui_hit(60, 50 + i * 54, 200, 40)) { *v[i] = (in->tx - 66) * 10 / 188; if (*v[i] < 0) *v[i] = 0; if (*v[i] > 10) *v[i] = 10; ch = true; row = i; } }
         if (ch) { plat_set_volume(cfg.music / 10.0f, cfg.sfx / 10.0f); plat_sfx("pop"); }
-        if (row == 2 && (in->down & K_A)) { const char *l[2] = { "Keep my progress", "Erase everything" }; int q = btn_menu("Erase all progress?", l, 2, rep_top, NULL, 0); if (q == 1) { memset(&ST, 0, sizeof ST); stats_save(); plat_sfx("over"); } }
-        if (ui_hit(40, 170, 240, 36)) { row = 2; const char *l[2] = { "Keep my progress", "Erase everything" }; int q = btn_menu("Erase all progress?", l, 2, rep_top, NULL, 0); if (q == 1) { memset(&ST, 0, sizeof ST); stats_save(); plat_sfx("over"); } }
+        if (row == 2 && (in->down & K_A)) { const char *l[2] = { "Keep my progress", "Erase everything" }; int q = btn_menu("Erase all progress?", l, 2, rep_top, NULL, 0); if (q == 1) { memset(&ST, 0, sizeof ST); stats_save(); ach_reset(); plat_sfx("over"); } }
+        if (ui_hit(40, 170, 240, 36)) { row = 2; const char *l[2] = { "Keep my progress", "Erase everything" }; int q = btn_menu("Erase all progress?", l, 2, rep_top, NULL, 0); if (q == 1) { memset(&ST, 0, sizeof ST); stats_save(); ach_reset(); plat_sfx("over"); } }
         plat_target(0); backdrop_top(ui_time); Img *lg = img_get("bd_logo"); if (lg) plat_img_draw(lg, 84, 4, 1, 1, 0, RGB(255, 255, 255));
         plat_target(1); ui_bg_bottom(ui_time); plat_rect(0, 0, 320, 30, RGBA(255, 255, 255, 18)); plat_text(14, 6, 17, RGB(255, 214, 228), T_SHADOW, "Options"); plat_rrect(266, 5, 46, 21, 10, RGBA(255, 255, 255, 46)); plat_text(289, 8, 14, RGB(255, 235, 245), T_CENTER, "Back");
         static const char *nm[2] = { "Music", "Sound effects" };
@@ -386,7 +430,7 @@ static void online_session(unsigned peer, const char *name, int myCh, int theirC
         if (host) { goAt = net_srv_ms() + 4500; char b[32]; snprintf(b, 32, "%lld|%d", (long long)goAt, myCh); net_send(peer, "go", b); }
         net_set_self(myCh, 1);
         MatchCfg c; memset(&c, 0, sizeof c); c.mode = M_ONLINE; c.pch = myCh; c.och = theirCh; c.peer = peer; c.goAt = goAt; c.host = host; snprintf(c.oname, 24, "%s", nm);
-        MatchResult r = bd_match(&c); net_set_self(myCh, 0);
+        MatchResult r = bd_match(&c); net_set_self(myCh, 0); if (!g_quit && r.result != R_QUIT) { ach_check(&c, &r); show_achievements(); }
         if (g_quit || r.result == R_QUIT) return;
         if (r.why == 1) { note("Your friend left", "They left the match. You win!"); return; }
         if (r.why == 2) { note("Connection lost", "The connection to your friend dropped. Check Wi-Fi and try again."); return; }
@@ -518,7 +562,7 @@ static int title_screen(int *sel_io) {
 
 int main(int argc, char **argv) {
     if (!plat_init(argc, argv)) return 1;
-    cfg_load(); plat_set_volume(cfg.music / 10.0f, cfg.sfx / 10.0f); stats_load();
+    cfg_load(); plat_set_volume(cfg.music / 10.0f, cfg.sfx / 10.0f); stats_load(); ach_load();
     /* splash */
     { float t = 0; plat_sfx("chime"); while (ui_frame() && t < 2.2f) { const Input *in = plat_input(); t += 1.0f / 60; if (t > 0.5f && ((in->down & K_A) || in->touch_down)) break; float a = t < 0.5f ? t * 2 : t > 1.8f ? (2.2f - t) / 0.4f : 1; if (a < 0) a = 0;
         plat_target(0); plat_rect(0, 0, 400, 240, RGB(26, 10, 40)); plat_text(200, 216, 14, RGBA(255, 214, 228, (int)(255 * a)), T_CENTER, "CodyMKW presents"); Img *lg = img_get("bd_logo"); if (lg) plat_img_draw(lg, 84, 4, 1, 1, 0, RGBA(255, 255, 255, (int)(255 * a))); 
@@ -527,7 +571,7 @@ int main(int argc, char **argv) {
     while (!g_quit) {
         int c = title_screen(&sel); if (c < 0 || g_quit) break;
         switch (c) { case 0: flow_story(); break; case 1: flow_versus(); break; case 2: flow_endless(); break; case 3: char_select("Characters", true, true); break; case 4: records(); break; case 5: options(); break; case 6: how_to(); break; case 7: flow_online(); break; }
-        stats_load();
+        stats_load(); ach_load();
     }
     plat_exit(); return 0;
 }
