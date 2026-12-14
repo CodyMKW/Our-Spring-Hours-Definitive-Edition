@@ -101,7 +101,7 @@
         : h("button", { type: "button", class: "btn big bonus locked", disabled: true, title: "Finish all three parts to unlock" }, h("span", {}, "\u2605 Bonus Story"), h("small", {}, "Finish all three parts to unlock")),
       bonusUnlocked()
         ? h("button", { type: "button", class: "btn big bonus bonus2", onclick: () => { A.init(); confirmBonus2(); } }, h("span", {}, "\u2605 Bonus Story II"), h("small", {}, "Hostile Takeover"))
-        : null,
+        : document.createDocumentFragment(),   /* (a bare null here would be appended as the text "null") */
       h("button", { type: "button", class: "btn big blossom", onclick: () => { location.href = location.protocol === "file:" ? "blossom/index.html" : "blossom/"; } }, h("span", {}, "\u273F Blossom Drop"), h("small", {}, "A merge-and-drop minigame")),
       h("div", { class: "menu-row" },
         btn("Memories", () => openGallery({ from: "title" }), "btn"),
