@@ -63,8 +63,12 @@ jobs:
           "$BANNERTOOL" makebanner -i "$BPNG" -a "$BWAV" -o banner.bnr
           "$MAKEROM" -f cia -o BlossomDrop.cia -elf BlossomDrop.elf -rsf app.rsf -icon BlossomDrop.smdh -banner banner.bnr -exefslogo -target t -major 1 -minor 0 -micro 0
           ls -l BlossomDrop.cia
-      - name: Achievement definitions for 3ds-Achievements
-        run: python3 3ds/tools/gen_ach_defs.py 3ds/bd/BlossomDrop.elf 3ds/bd/ach-out /opt/devkitpro/devkitARM/bin/arm-none-eabi-nm && cp 3ds/bd/ach-out/00040000000F7A02/definitions.txt 3ds/bd/definitions.txt && cat 3ds/bd/definitions.txt
+      - name: Achievement pack for 3ds-Achievements (definitions, title, hero, trophy, icons)
+        run: |
+          (apt-get update -qq && apt-get install -y -qq python3-pil git) >/dev/null
+          sh 3ds/tools/build_ach_pack.sh 3ds/bd/BlossomDrop.elf 3ds/bd/BlossomDrop.smdh 3ds/bd/ach-out /opt/devkitpro/devkitARM/bin/arm-none-eabi-nm
+          cp 3ds/bd/ach-out/BlossomDrop-achievements.zip 3ds/bd/BlossomDrop-achievements.zip
+          cp 3ds/bd/ach-out/00040000000F7A02/definitions.txt 3ds/bd/definitions.txt
       - uses: actions/upload-artifact@v4
         with:
           name: BlossomDrop-3ds
@@ -72,8 +76,10 @@ jobs:
             3ds/bd/BlossomDrop.3dsx
             3ds/bd/BlossomDrop.cia
             3ds/bd/definitions.txt
+            3ds/bd/BlossomDrop-achievements.zip
             3ds/bd/BlossomDrop.smdh
             3ds/bd/definitions.txt
+            3ds/bd/BlossomDrop-achievements.zip
       - name: Publish to the "blossom-3ds-latest" release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -86,3 +92,4 @@ jobs:
             3ds/bd/BlossomDrop.3dsx
             3ds/bd/BlossomDrop.cia
             3ds/bd/definitions.txt
+            3ds/bd/BlossomDrop-achievements.zip
