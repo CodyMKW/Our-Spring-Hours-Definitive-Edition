@@ -24,6 +24,10 @@ for b in bgs:
     l, t = (im.width - 400) // 2, (im.height - 240) // 2; im.crop((l, t, l + 400, t + 240)).save(os.path.join(gfx, "bg_" + b + ".png"))
 logo = Image.open(os.path.join(A, "blossom", "logo.png")).convert("RGBA")
 logo.resize((232, 232), Image.LANCZOS).save(os.path.join(gfx, "bd_logo.png"))
+import subprocess, tempfile
+with tempfile.TemporaryDirectory() as td:   # achievement pictures (also used for the 3ds-Achievements pack)
+    subprocess.check_call([sys.executable, os.path.join(root, "3ds", "tools", "make_ach_art.py"), td])
+    shutil.copy(os.path.join(td, "ach_icons.png"), gfx)
 # banner: the logo only, on a transparent background
 ban = Image.new("RGBA", (256, 128), (0, 0, 0, 0)); lg = logo.crop(logo.getbbox()); k = 126 / lg.height
 lg = lg.resize((round(lg.width * k), round(lg.height * k)), Image.LANCZOS); ban.alpha_composite(lg, ((256 - lg.width) // 2, (128 - lg.height) // 2)); ban.save(os.path.join(out, "banner.png"))

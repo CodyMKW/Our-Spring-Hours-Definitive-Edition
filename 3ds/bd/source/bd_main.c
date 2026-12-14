@@ -157,11 +157,17 @@ static void unlock_top(void *u) {
 static void check_unlocks(unsigned before) {
     for (int i = 0; i < NCH; i++) if (unlocked(i) && !(before & (1u << i))) { const char *l[1] = { "Awesome!" }; plat_sfx("bloom"); btn_menu("Unlocked!", l, 1, unlock_top, &i, 0); }
 }
+/* the badge picture of achievement i (64px cell of the ach_icons atlas) drawn size px wide, centred on cx,cy */
+static void ach_pic(int i, float cx, float cy, float size, bool locked) {
+    Img *a = img_get("ach_icons");
+    if (!a) { plat_circle(cx, cy, size / 2, locked ? RGBA(255, 255, 255, 50) : RGB(255, 214, 120)); return; }
+    plat_img_draw_part(a, (i % 8) * 64, (i / 8) * 64, 64, 64, cx - size / 2, cy - size / 2, size, size, locked ? RGBA(120, 108, 140, 255) : RGB(255, 255, 255));
+}
 static void ach_top(void *u) {
     int i = *(int *)u; static float t; t += 1.0f / 60; backdrop_top(ui_time);
     for (int k = 0; k < 12; k++) { float a = t * 0.6f + k * 0.5236f; plat_line(200, 110, 200 + cosf(a) * 260, 110 + sinf(a) * 260, 12, RGBA(255, 236, 160, 36)); }
     ui_card(40, 50, 320, 130, 18, RGBA(20, 8, 30, 205)); plat_text(200, 60, 16, RGB(255, 236, 160), T_CENTER | T_SHADOW, "ACHIEVEMENT UNLOCKED");
-    plat_circle(200, 112, 26, RGB(255, 214, 120)); plat_circle(200, 112, 21, RGB(255, 240, 170)); plat_text(200, 98, 26, RGB(160, 90, 30), T_CENTER, "*");
+    ach_pic(i, 200, 110, 56, false);
     plat_text(200, 142, 20, RGB(255, 245, 250), T_CENTER | T_SHADOW, ACH[i].name); char b[96]; snprintf(b, 96, "%s  (+%d)", ACH[i].desc, ACH[i].pts); plat_text(200, 164, 11, RGB(255, 210, 225), T_CENTER, b);
 }
 static void show_achievements(void) {   /* popups for anything newly earned */
@@ -290,7 +296,7 @@ static void achievements_screen(void) {
         snprintf(b, 96, "%d / %d points", ach_points(), ach_total_points()); plat_text(354, 50, 14, RGB(150, 70, 110), T_RIGHT, b);
         plat_rrect(46, 78, 308, 12, 6, RGBA(150, 70, 110, 70)); if (got) plat_rrect(46, 78, 308.0f * got / NACH, 12, 6, RGB(255, 143, 180));
         ui_card(30, 112, 340, 112, 14, RGBA(20, 8, 30, 190)); bool h = ach_has(sel);
-        plat_circle(66, 168, 24, h ? RGB(255, 214, 120) : RGBA(255, 255, 255, 50)); plat_circle(66, 168, 19, h ? RGB(255, 240, 170) : RGBA(255, 255, 255, 30)); plat_text(66, 153, 26, h ? RGB(160, 90, 30) : RGB(150, 130, 170), T_CENTER, h ? "*" : "?");
+        ach_pic(sel, 66, 168, 58, !h);
         plat_text(104, 124, 20, h ? RGB(255, 236, 160) : RGB(220, 205, 230), T_SHADOW, ACH[sel].name); ui_text_box(104, 152, 256, 14, RGB(255, 235, 245), ACH[sel].desc, 3);
         snprintf(b, 96, "%d points  -  %s", ACH[sel].pts, h ? "earned" : "locked"); plat_text(104, 200, 13, h ? RGB(190, 255, 210) : RGB(255, 190, 200), 0, b);
         plat_target(1); ui_bg_bottom(ui_time); plat_rect(0, 0, 320, 30, RGBA(255, 255, 255, 18)); plat_text(14, 6, 17, RGB(255, 214, 228), T_SHADOW, "All achievements");
@@ -298,7 +304,7 @@ static void achievements_screen(void) {
         for (int i = 0; i < 6 && top + i < NACH; i++) {
             int k = top + i; float y = 34 + i * 33; bool e = ach_has(k), s = k == sel;
             if (s) plat_rrect(7, y - 1, 298, 32, 10, RGB(255, 143, 180)); ui_card(8, y, 296, 30, 9, e ? RGBA(255, 244, 214, 235) : RGBA(255, 255, 255, 34));
-            plat_circle(26, y + 15, 10, e ? RGB(255, 200, 90) : RGBA(255, 255, 255, 50));
+            ach_pic(k, 26, y + 15, 24, !e);
             plat_text(44, y + 7, 14, e ? RGB(92, 44, 78) : RGB(190, 175, 205), 0, e || s ? ACH[k].name : "? ? ?");
             snprintf(b, 96, "%d", ACH[k].pts); plat_text(296, y + 8, 13, e ? RGB(160, 90, 30) : RGB(170, 150, 180), T_RIGHT, b);
         }

@@ -32,7 +32,11 @@ def badge(path, size=96):
         p = Image.open(path).convert("RGBA"); p.thumbnail((int(size * .74), int(size * .74)), Image.LANCZOS)
         im.alpha_composite(p, ((size - p.width) // 2, (size - p.height) // 2 + 1))
     return im
-for n, i in zip(names, ids): badge(PIC.get(n)).save(os.path.join(out, "icons", i + ".png"))
+atlas = Image.new("RGBA", (8 * 64, ((len(ids) + 7) // 8) * 64), (0, 0, 0, 0))
+for k, (n, i) in enumerate(zip(names, ids)):
+    b = badge(PIC.get(n)); b.save(os.path.join(out, "icons", i + ".png"))
+    atlas.alpha_composite(b.resize((64, 64), Image.LANCZOS), ((k % 8) * 64, (k // 8) * 64))
+atlas.save(os.path.join(out, "ach_icons.png"))   # in-game picture: 64px cells, 8 per row
 logo = os.path.join(R, "assets/blossom/icon.jpg")
 t = badge(None, 192); lg = Image.open(os.path.join(R, "assets/blossom/logo.png")).convert("RGBA"); lg.thumbnail((140, 140), Image.LANCZOS)
 t.alpha_composite(lg, ((192 - lg.width) // 2, (192 - lg.height) // 2)); t.save(os.path.join(out, "trophy.png"))
