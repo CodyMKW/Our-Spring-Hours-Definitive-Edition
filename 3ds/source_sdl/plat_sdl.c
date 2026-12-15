@@ -64,7 +64,8 @@ static float finger_x, finger_y; static bool finger_down;
 /* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
 typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; } Fb;
 static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
-static uint32_t *px_top, *px_bot, *bg_tv, *bg_dr;   /* readbacks of the two 3DS screens (400x240, 320x240) and the two backdrops */
+static int net_state;   /* 0 = not tried, 1 = connected, -1 = no network (set by plat_net_up) */
+static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
 #define TV_MX 40    /* the top screen is shown 3x (1200x720) in the middle of the 1280x720 TV */
 static bool ps_released;
@@ -132,11 +133,11 @@ bool plat_init(int argc, char **argv) {
     TTF_Init();
     for (int i = 0; !fontpath && CANDS[i]; i++) { FILE *f = fopen(CANDS[i], "rb"); if (f) { fclose(f); fontpath = CANDS[i]; } }
 #ifdef WIIU_DUAL
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     { SDL_Surface *dummy = SDL_CreateRGBSurfaceWithFormat(0, 16, 16, 32, SDL_PIXELFORMAT_RGBA32); ren = dummy ? SDL_CreateSoftwareRenderer(dummy) : NULL; }
     SDL_GameControllerEventState(SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) pads[npads++] = SDL_GameControllerOpen(i);
-    wlog("software renderer %s, %d controller(s)", ren ? "ok" : "FAILED", npads);
+    wlog("build dual-screen %s %s; software renderer %s, %d controller(s)", __DATE__, __TIME__, ren ? "ok" : "FAILED", npads);
     wiiu_audio_open();
 #elif defined(__WIIU__)
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -146,7 +147,7 @@ bool plat_init(int argc, char **argv) {
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_GameControllerEventState(SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) pads[npads++] = SDL_GameControllerOpen(i);
-    wlog("renderer %s, %d controller(s)", ren ? "ok" : "FAILED", npads);
+    wlog("build mirror %s %s; renderer %s, %d controller(s)", __DATE__, __TIME__, ren ? "ok" : "FAILED", npads);
     wiiu_audio_open();
 #else
     win = SDL_CreateWindow("Our Spring Hours (desktop harness)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 400 * (script_s ? 1 : 2), 480 * (script_s ? 1 : 2), 0);
@@ -228,6 +229,7 @@ bool plat_frame_begin(void) {
     {   /* GamePad: buttons, left stick and the touch screen (calibrated to 854x480; the touch screen is drawn 2x at DR_MX) */
         VPADStatus vs; VPADReadError ve = VPAD_READ_SUCCESS;
         if (VPADRead(VPAD_CHAN_0, &vs, 1, &ve) > 0 && ve == VPAD_READ_SUCCESS) {
+            pad_seen = true;
             static const struct { uint32_t b, k; } VM[] = { {VPAD_BUTTON_A, K_A}, {VPAD_BUTTON_B, K_B}, {VPAD_BUTTON_X, K_X}, {VPAD_BUTTON_Y, K_Y}, {VPAD_BUTTON_L, K_L}, {VPAD_BUTTON_R, K_R},
                 {VPAD_BUTTON_PLUS, K_START}, {VPAD_BUTTON_MINUS, K_SELECT}, {VPAD_BUTTON_UP, K_UP}, {VPAD_BUTTON_DOWN, K_DOWN}, {VPAD_BUTTON_LEFT, K_LEFT}, {VPAD_BUTTON_RIGHT, K_RIGHT}, {VPAD_BUTTON_ZL, K_ZL}, {VPAD_BUTTON_ZR, K_ZR} };
             for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (vs.hold & VM[i].b) held |= VM[i].k;
@@ -417,26 +419,53 @@ static void fb_attach(int id, Fb *f) {
     OSScreenSetBufferEx((OSScreenID)id, f->mem); OSScreenEnableEx((OSScreenID)id, TRUE);
     bool ok = fb_find(id, f); wlog("screen %d: %s (size %u, pitch %d)", id, ok ? "direct" : "pixel-by-pixel fallback", (unsigned)f->size, f->ok ? f->pitch : 0);
 }
+/* ---- the Wii U "chrome": everything around the two 3DS screens is drawn by us, so each display gets its own layout.
+ *   Console layout (default): TV = a framed 2x top screen on the left, the touch screen mirrored beside it for anyone watching, a status panel, header and footer.
+ *   Theater layout (ZL+ZR toggles): TV = the top screen at 3x, full height.
+ *   GamePad: the touch screen at 2x in the middle, title/status on the left, controls on the right.  Petals drift over the chrome on both. */
+static SDL_Texture *t_tv, *t_dr, *bg_con, *bg_thr, *bg_pad; static int tv_layout, bg_sig = -1;
+typedef struct { float x, y, v, ph, s; } Petal; static Petal pet[16];
+static void chrome_draw_status(float x, float y, bool tv) {
+    int on = net_state > 0;
+    plat_circle(x + 5, y + 9, 5, on ? RGB(120, 220, 150) : RGB(240, 150, 150)); plat_text(x + 16, y, 14, RGB(255, 255, 255), tv ? T_LEFT | T_SHADOW : T_LEFT, on ? "Online" : "Offline");
+    plat_circle(x + 5, y + 31, 5, npads > 0 || pad_seen ? RGB(120, 220, 150) : RGB(200, 200, 200)); plat_text(x + 16, y + 22, 14, RGB(255, 255, 255), tv ? T_LEFT | T_SHADOW : T_LEFT, npads > 0 ? "Controller + GamePad" : "GamePad");
+}
+static void chrome_build(void) {
+    static Img *logo; static bool tried; if (!tried) { logo = plat_img_load("bd_logo"); tried = true; }
+    /* TV, console layout */
+    SDL_SetRenderTarget(ren, bg_con); plat_rect_grad(0, 0, 1280, 720, RGB(255, 200, 222), RGB(150, 104, 190));
+    plat_circle(1180, 60, 150, RGBA(255, 255, 255, 28)); plat_circle(90, 690, 190, RGBA(255, 255, 255, 22)); plat_circle(640, 760, 260, RGBA(120, 60, 160, 40));
+    plat_rrect(0, 0, 1280, 84, 0, RGBA(60, 28, 84, 200)); if (logo) plat_img_draw(logo, 22, 4, 0.30f, 0.30f, 0, RGB(255, 255, 255));
+    plat_text(1256, 22, 30, RGB(255, 255, 255), T_RIGHT | T_SHADOW, "Wii U Edition");
+    plat_rrect(18, 102, 816, 496, 20, RGBA(40, 20, 60, 230)); plat_rrect(18, 102, 816, 496, 20, RGBA(255, 255, 255, 30)); plat_rrect_line(18, 102, 816, 496, 20, RGB(255, 170, 205));
+    plat_text(426, 606, 14, RGB(255, 240, 248), T_CENTER | T_SHADOW, "TOP SCREEN");
+    plat_rrect(858, 102, 404, 340, 20, RGBA(40, 20, 60, 220)); plat_rrect_line(858, 102, 404, 340, 20, RGB(190, 150, 235));
+    plat_text(1060, 112, 14, RGB(255, 240, 248), T_CENTER, "GAMEPAD VIEW");
+    plat_rrect(858, 460, 404, 138, 20, RGBA(255, 255, 255, 70)); plat_text(878, 472, 15, RGB(255, 255, 255), T_LEFT | T_SHADOW, "Status"); chrome_draw_status(878, 500, true);
+    plat_rrect(0, 640, 1280, 80, 0, RGBA(60, 28, 84, 200));
+    plat_text(40, 656, 18, RGB(255, 240, 248), T_LEFT, "D-pad / stick  Move      A  Select      B  Back      L R  Shoulders      +  Start      -  Select      ZL+ZR  Layout");
+    plat_text(40, 684, 14, RGB(230, 205, 245), T_LEFT, "Play with the GamePad touch screen or any controller  -  Online with room codes, cross-play with 3DS and web");
+    /* TV, theater layout */
+    SDL_SetRenderTarget(ren, bg_thr); plat_rect_grad(0, 0, 1280, 720, RGB(255, 196, 218), RGB(176, 120, 200));
+    for (int i = 0; i < 9; i++) { float y = 40 + i * 82; plat_circle(i % 2 ? 14 : 1266, y, 22 + (i % 3) * 6, RGBA(255, 255, 255, 60)); plat_circle(i % 2 ? 30 : 1250, y + 40, 10, RGBA(255, 255, 255, 40)); }
+    /* GamePad */
+    SDL_SetRenderTarget(ren, bg_pad); plat_rect_grad(0, 0, 854, 480, RGB(255, 200, 222), RGB(150, 100, 190));
+    plat_rrect(0, 0, 107, 480, 0, RGBA(60, 28, 84, 70)); plat_rrect(747, 0, 107, 480, 0, RGBA(60, 28, 84, 70));
+    if (logo) plat_img_draw(logo, 8, 8, 0.40f, 0.40f, 0, RGB(255, 255, 255));
+    plat_text(53, 114, 15, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Blossom Drop"); plat_text(53, 134, 11, RGB(255, 240, 248), T_CENTER, "Wii U Edition");
+    chrome_draw_status(10, 330, false);
+    plat_text(53, 400, 11, RGB(255, 240, 248), T_CENTER, "TOUCH SCREEN"); plat_text(53, 414, 10, RGB(255, 240, 248), T_CENTER, "tap to play >");
+    static const char *H[] = { "D-pad", "Move", "A  B", "Select / Back", "X  Y", "Actions", "L  R", "Shoulders", "+  -", "Start / Select" };
+    for (int i = 0; i < 5; i++) { plat_text(854 - 53, 50 + i * 62, 14, RGB(255, 255, 255), T_CENTER | T_SHADOW, H[i * 2]); plat_text(854 - 53, 70 + i * 62, 10, RGB(255, 240, 248), T_CENTER, H[i * 2 + 1]); }
+    plat_text(854 - 53, 440, 10, RGB(255, 240, 248), T_CENTER, "ZL+ZR: TV layout");
+    SDL_SetRenderTarget(ren, scr[0]); cur = 0; bg_sig = (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen;
+}
 static void fb_backdrops(void) {
-    SDL_Texture *t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720);
-    static Img *logo; if (!logo) logo = plat_img_load("bd_logo");
-    if (t) {   /* TV: the top screen sits in the middle; the 40 px either side are a petal-pink border */
-        SDL_SetRenderTarget(ren, t); plat_rect_grad(0, 0, 1280, 720, RGB(255, 196, 218), RGB(176, 120, 200));
-        for (int i = 0; i < 9; i++) { float y = 40 + i * 82; plat_circle(i % 2 ? 14 : 1266, y, 22 + (i % 3) * 6, RGBA(255, 255, 255, 60)); plat_circle(i % 2 ? 30 : 1250, y + 40, 10, RGBA(255, 255, 255, 40)); }
-        SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, bg_tv, 1280 * 4);
-    }
-    SDL_Texture *d = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 854, 480);
-    if (d) {   /* GamePad: the touch screen sits in the middle at 2x; the sides hold the title and the button hints */
-        SDL_SetRenderTarget(ren, d); plat_rect_grad(0, 0, 854, 480, RGB(255, 196, 218), RGB(150, 100, 190));
-        if (logo) plat_img_draw(logo, 8, 6, 0.40f, 0.40f, 0, RGB(255, 255, 255));
-        plat_text(53, 112, 15, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Blossom Drop"); plat_text(53, 132, 11, RGB(255, 240, 248), T_CENTER, "Wii U Edition");
-        plat_text(53, 200, 11, RGB(255, 240, 248), T_CENTER, "TOUCH SCREEN"); plat_text(53, 214, 10, RGB(255, 240, 248), T_CENTER, "tap here ->");
-        static const char *H[] = { "D-pad", "Move", "A B X Y", "Buttons", "L / R", "Shoulders", "+", "Start", "-", "Select" };
-        for (int i = 0; i < 5; i++) { plat_text(854 - 53, 60 + i * 56, 13, RGB(255, 255, 255), T_CENTER | T_SHADOW, H[i * 2]); plat_text(854 - 53, 78 + i * 56, 11, RGB(255, 240, 248), T_CENTER, H[i * 2 + 1]); }
-        SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, bg_dr, 854 * 4);
-    }
-    SDL_SetRenderTarget(ren, scr[0]); cur = 0;
-    if (t) SDL_DestroyTexture(t); if (d) SDL_DestroyTexture(d);
+    t_tv = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720); t_dr = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 854, 480);
+    bg_con = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720); bg_thr = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+    bg_pad = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 854, 480);
+    for (int i = 0; i < 16; i++) { pet[i].x = (float)((i * 197) % 1280); pet[i].y = (float)((i * 89) % 720); pet[i].v = 0.6f + (i % 5) * 0.25f; pet[i].ph = (float)i; pet[i].s = 4 + (i % 4); }
+    chrome_build();
 }
 static bool wiiu_video_init(void) {
     static bool first = true;
@@ -446,43 +475,42 @@ static bool wiiu_video_init(void) {
         fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100);
         if (!fbtv.mem || !fbdr.mem) { wlog("out of memory for the screens"); return false; }
         memset(fbtv.mem, 0, fbtv.size); memset(fbdr.mem, 0, fbdr.size);
-        px_top = malloc(400 * 240 * 4); px_bot = malloc(320 * 240 * 4); bg_tv = malloc(1280 * 720 * 4); bg_dr = malloc(854 * 480 * 4);
-        if (!px_top || !px_bot || !bg_tv || !bg_dr) return false;
-        fb_backdrops();
+        fb_backdrops(); if (!t_tv || !t_dr || !bg_con || !bg_thr || !bg_pad) { wlog("textures failed: %s", SDL_GetError()); return false; }
     }
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr);
     return true;
 }
-/* one source row repeated k times across, k times down, with the backdrop either side */
-static void blit_scaled(Fb *f, int id, const uint32_t *bg, int mx, const uint32_t *src, int sw, int sh, int k) {
-    static uint32_t row[1280], stage[1280 * 720]; int cw = sw * k, dw = f->w;
-    bool direct = f->ok; uint32_t *dst = direct ? f->base : stage; int dp = direct ? f->pitch : dw;
-    for (int sy = 0; sy < sh; sy++) {
-        const uint32_t *sr = src + (size_t)sy * sw; uint32_t *rp = row;
-        for (int x = 0; x < sw; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *rp++ = v; }
-        for (int r = 0; r < k; r++) {
-            int y = sy * k + r; uint32_t *d = dst + (size_t)y * dp; const uint32_t *b = bg + (size_t)y * dw;
-            memcpy(d, b, mx * 4); memcpy(d + mx, row, cw * 4); memcpy(d + mx + cw, b + mx + cw, (dw - mx - cw) * 4);
-        }
+static void petals(float w, float h, uint32_t col) {
+    for (int i = 0; i < 16; i++) {
+        Petal *p = &pet[i]; p->y += p->v; p->ph += 0.03f; if (p->y > h + 10) { p->y = -10; p->x = (float)((i * 211 + (int)(p->ph * 100)) % (int)w); }
+        plat_circle(fmodf(p->x + sinf(p->ph) * 18, w), p->y, p->s * (w > 900 ? 1.0f : 0.8f), col);
     }
-    if (!direct) { for (int y = 0; y < f->h; y++) for (int x = 0; x < dw; x++) OSScreenPutPixelEx((OSScreenID)id, x, y, stage[y * dw + x]); }
 }
 static void wiiu_present(void) {
-    static uint32_t frame; static uint32_t t0;
-    SDL_SetRenderTarget(ren, scr[0]); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, px_top, 400 * 4);
-    SDL_SetRenderTarget(ren, scr[1]); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, px_bot, 320 * 4);
-    /* OSScreen may hand back the other half of its buffer after a flip: re-check where pixel (3,7) lives before writing */
-    Fb *fs[2] = { &fbtv, &fbdr }; static const int ids[2] = { SCREEN_TV, SCREEN_DRC };
+    static uint32_t t0, prevz; static uint32_t stage[1280 * 720];
+    if (bg_sig != (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen) chrome_build();
+    uint32_t z = in.held & (K_ZL | K_ZR); if (z == (K_ZL | K_ZR) && prevz != z) tv_layout ^= 1; prevz = z;
+    /* TV */
+    SDL_SetRenderTarget(ren, t_tv); SDL_RenderCopy(ren, tv_layout ? bg_thr : bg_con, NULL, NULL);
+    SDL_Rect a, b;
+    if (tv_layout) { a = (SDL_Rect){ TV_MX, 0, 1200, 720 }; SDL_RenderCopy(ren, scr[0], NULL, &a); }
+    else { petals(1280, 640, RGBA(255, 255, 255, 120)); a = (SDL_Rect){ 26, 110, 800, 480 }; SDL_RenderCopy(ren, scr[0], NULL, &a); b = (SDL_Rect){ 900, 140, 320, 240 }; SDL_RenderCopy(ren, scr[1], NULL, &b); }
+    /* GamePad */
+    SDL_SetRenderTarget(ren, t_dr); SDL_RenderCopy(ren, bg_pad, NULL, NULL); petals(854, 480, RGBA(255, 255, 255, 110));
+    a = (SDL_Rect){ DR_MX, 0, 640, 480 }; SDL_RenderCopy(ren, scr[1], NULL, &a);
+    /* get both pictures into OSScreen's memory (OSScreen may hand back the other half of its buffer after a flip: re-check where pixel (3,7) lives) */
+    Fb *fs[2] = { &fbtv, &fbdr }; static const int ids[2] = { SCREEN_TV, SCREEN_DRC }; SDL_Texture *ts[2] = { t_tv, t_dr };
     for (int i = 0; i < 2; i++) {
         Fb *f = fs[i]; if (f->ok) { OSScreenPutPixelEx((OSScreenID)ids[i], 3, 7, 0x6B7C8D00); if ((f->base[7 * f->pitch + 3] & 0xFFFFFF00u) != 0x6B7C8D00u) fb_find(ids[i], f); }
+        SDL_SetRenderTarget(ren, ts[i]);
+        if (f->ok) SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, f->base, f->pitch * 4);
+        else { SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, stage, f->w * 4); for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) OSScreenPutPixelEx((OSScreenID)ids[i], x, y, stage[y * f->w + x]); }
     }
-    blit_scaled(&fbtv, SCREEN_TV, bg_tv, TV_MX, px_top, 400, 240, 3);
-    blit_scaled(&fbdr, SCREEN_DRC, bg_dr, DR_MX, px_bot, 320, 240, 2);
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC);
     SDL_SetRenderTarget(ren, scr[0]); cur = 0;
-    uint32_t now = SDL_GetTicks(); if (now - t0 < 16) SDL_Delay(16 - (now - t0)); t0 = SDL_GetTicks(); frame++;
+    uint32_t now = SDL_GetTicks(); if (now - t0 < 16) SDL_Delay(16 - (now - t0)); t0 = SDL_GetTicks();
 }
 #endif
 
@@ -525,7 +553,6 @@ void plat_set_volume(float m, float s) { (void)m; (void)s; }
  *   BD_FRIENDS=2002:Ann,3003:Bo   the friend list (default: none)           BD_KBD=ABCDE   what the keyboard "types"
  *   HTTP goes through curl (must be installed).  BD_NONET=1 pretends Wi-Fi is off. */
 #ifdef __WIIU__
-static int net_state;   /* 0 = not tried, 1 = connected, -1 = no network */
 bool plat_net_up(void) {
     if (!net_state) {
         net_state = -1;
