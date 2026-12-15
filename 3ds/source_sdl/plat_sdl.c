@@ -64,7 +64,6 @@ static float finger_x, finger_y; static bool finger_down;
 /* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
 typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; } Fb;
 static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
-static int net_state;   /* 0 = not tried, 1 = connected, -1 = no network (set by plat_net_up) */
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
 #define TV_MX 40    /* the top screen is shown 3x (1200x720) in the middle of the 1280x720 TV */
@@ -75,6 +74,7 @@ static void wiiu_present(void);
 #if defined(__WIIU__) && !defined(WIIU_DUAL)
 static void wiiu_compose(void);
 #endif
+static int net_state;   /* 0 = not tried, 1 = connected, -1 = no network (set by plat_net_up) */
 static void wlog(const char *f, ...) { char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); FILE *l = fopen(WIIU_SD "/log.txt", "ab"); if (l) { fprintf(l, "%s\n", b); fclose(l); } }
 #endif
 static const char *CANDS[] = { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/google-fonts/ofl/opensans/OpenSans[wdth,wght].ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", NULL };
