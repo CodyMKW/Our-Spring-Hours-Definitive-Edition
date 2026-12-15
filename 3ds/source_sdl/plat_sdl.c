@@ -529,9 +529,9 @@ static int net_state;   /* 0 = not tried, 1 = connected, -1 = no network */
 bool plat_net_up(void) {
     if (!net_state) {
         net_state = -1;
-        if (NN_RESULT_IS_SUCCESS(ACInitialize())) {
+        if (NNResult_IsSuccess(ACInitialize())) {
             ACConfigId id; BOOL ok = FALSE; ACIsApplicationConnected(&ok);
-            if (!ok && NN_RESULT_IS_SUCCESS(ACGetStartupId(&id))) { ACConnectWithConfigId(id); ACIsApplicationConnected(&ok); }
+            if (!ok && NNResult_IsSuccess(ACGetStartupId(&id))) { ACConnectWithConfigId(id); ACIsApplicationConnected(&ok); }
             net_state = ok ? 1 : -1; wlog("network: %s", ok ? "connected" : "no connection");
         } else wlog("network: ACInitialize failed");
         if (net_state > 0) curl_global_init(CURL_GLOBAL_DEFAULT);
