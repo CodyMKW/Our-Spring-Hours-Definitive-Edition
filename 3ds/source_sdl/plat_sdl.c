@@ -19,11 +19,23 @@
 #include "stb_image.h"
 #include "stb_image_write.h"
 
+#if defined(__WIIU__) && !defined(BD_WIIU_MIRROR) && !defined(WIIU_DUAL)
+#define WIIU_DUAL 1
+#endif
+#ifdef WIIU_DUAL
+typedef struct { uint8_t *px; int w, h, pitch; } Surf;   /* RGBA bytes, pitch in bytes; also used straight on the OSScreen buffers */
+static Surf scr[2], *tgt; static int cur = 0;
+#else
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *scr[2]; static int cur = 0;
+#endif
 static Input in; static char romfs[512] = "3ds/romfs", gfxdir[512] = "3ds/build/gfx", savedir[512] = "save_test";
 static char **script; static int nscript, spos, waitf, pendkey_hold; static uint32_t scriptkeys; static bool quit_req;
 static const char *shotpath;
+#ifdef WIIU_DUAL
+struct Img { uint8_t *px; int w, h; };
+#else
 struct Img { SDL_Texture *t; int w, h; };
+#endif
 static TTF_Font *fonts[200]; static const char *fontpath;
 
 void plat_log(const char *f, ...) { va_list a; va_start(a, f); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); }
@@ -134,10 +146,10 @@ bool plat_init(int argc, char **argv) {
     for (int i = 0; !fontpath && CANDS[i]; i++) { FILE *f = fopen(CANDS[i], "rb"); if (f) { fclose(f); fontpath = CANDS[i]; } }
 #ifdef WIIU_DUAL
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    { SDL_Surface *dummy = SDL_CreateRGBSurfaceWithFormat(0, 16, 16, 32, SDL_PIXELFORMAT_RGBA32); ren = dummy ? SDL_CreateSoftwareRenderer(dummy) : NULL; }
+    scr[0] = (Surf){ calloc(400 * 240, 4), 400, 240, 400 * 4 }; scr[1] = (Surf){ calloc(320 * 240, 4), 320, 240, 320 * 4 }; tgt = &scr[0];
     SDL_GameControllerEventState(SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) pads[npads++] = SDL_GameControllerOpen(i);
-    wlog("build dual-screen %s %s; software renderer %s, %d controller(s)", __DATE__, __TIME__, ren ? "ok" : "FAILED", npads);
+    wlog("build dual-screen %s %s; own pixel renderer %s, %d controller(s)", __DATE__, __TIME__, scr[0].px && scr[1].px ? "ok" : "FAILED", npads);
     wiiu_audio_open();
 #elif defined(__WIIU__)
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -153,7 +165,9 @@ bool plat_init(int argc, char **argv) {
     win = SDL_CreateWindow("Our Spring Hours (desktop harness)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 400 * (script_s ? 1 : 2), 480 * (script_s ? 1 : 2), 0);
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
 #endif
+#ifndef WIIU_DUAL
     if (!ren) { plat_log("renderer: %s", SDL_GetError()); return false; }
+#endif
 #ifdef WIIU_DUAL
     /* drawing targets are textures; no window, so no logical size */
 #elif defined(__WIIU__)
@@ -161,9 +175,11 @@ bool plat_init(int argc, char **argv) {
 #else
     SDL_RenderSetLogicalSize(ren, 400, 480);
 #endif
+#ifndef WIIU_DUAL
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     scr[0] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 400, 240);
     scr[1] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 320, 240);
+#endif
     mkdir(savedir, 0777);
 #ifdef WIIU_DUAL
     if (!wiiu_video_init()) { wlog("OSScreen setup failed"); return false; }
@@ -186,12 +202,14 @@ static uint32_t keybit(const char *n) {
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(n, T[i].n)) return T[i].b;
     return 0;
 }
+#ifndef WIIU_DUAL
 static void save_shot(const char *path) {
     int w, h; SDL_GetRendererOutputSize(ren, &w, &h);
     SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
     SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, s->pixels, s->pitch);
     stbi_write_png(path, w, h, 4, s->pixels, s->pitch); SDL_FreeSurface(s);
 }
+#endif
 static bool shot_pending; static char shot_name[256];
 
 bool plat_frame_begin(void) {
@@ -268,16 +286,22 @@ bool plat_frame_begin(void) {
     in.down = held & ~prevh; in.up = prevh & ~held; in.held = held;
     in.touch_down = th && !pth; in.touch_up = !th && pth; in.touch_held = th;
     if (th) { in.dx = tx - in.tx; in.dy = ty - in.ty; in.tx = tx; in.ty = ty; if (!pth) in.dx = in.dy = 0; } else in.dx = in.dy = 0;
+#ifdef WIIU_DUAL
+    for (int i = 0; i < 2; i++) for (int y = 0; y < scr[i].h; y++) { uint32_t *p = (uint32_t *)(scr[i].px + (size_t)y * scr[i].pitch); uint8_t k[4] = { 0, 0, 0, 255 }; uint32_t w; memcpy(&w, k, 4); for (int x = 0; x < scr[i].w; x++) p[x] = w; }
+    cur = 0; tgt = &scr[0];
+#else
     SDL_SetRenderTarget(ren, scr[0]); SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren);
     SDL_SetRenderTarget(ren, scr[1]); SDL_RenderClear(ren);
     cur = 0; SDL_SetRenderTarget(ren, scr[0]);
+#endif
     return !quit_req;
 }
 void plat_frame_end(void) {
 #ifdef WIIU_DUAL
-    wiiu_present();
+    { static uint64_t tp, tg, last, n; uint64_t a = SDL_GetPerformanceCounter(); if (last) tg += a - last; wiiu_present(); last = SDL_GetPerformanceCounter(); tp += last - a;
+      if (getenv("BD_PROF") && ++n % 300 == 0) fprintf(stderr, "prof: game %.2f ms/frame, present %.2f ms/frame\n", tg * 1000.0 / SDL_GetPerformanceFrequency() / 300, tp * 1000.0 / SDL_GetPerformanceFrequency() / 300), tg = tp = 0; }
     return;
-#endif
+#else
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
 #if defined(__WIIU__) && !defined(WIIU_DUAL)
     wiiu_compose();
@@ -290,10 +314,112 @@ void plat_frame_end(void) {
 #ifndef __WIIU__
     if (!script || getenv("BD_REALTIME")) SDL_Delay(16);
 #endif
+#endif
 }
+#ifdef WIIU_DUAL
+void plat_target(int s) { cur = s; tgt = &scr[s]; }
+#else
 void plat_target(int s) { cur = s; SDL_SetRenderTarget(ren, scr[s]); }
+#endif
 const Input *plat_input(void) { return &in; }
 
+#ifdef WIIU_DUAL
+/* ---- own software rasterizer (the Wii U has no fast path through SDL's software renderer: thousands of tiny fill calls per frame were ~200 ms).
+ * Pixels are 4 bytes R,G,B,A in memory (the same layout OSScreen wants); targets are plain buffers (the two 3DS screens, or the OSScreen buffers themselves). */
+static uint32_t cur_col = 0xFFFFFFFFu;
+#define SDL_SetRenderDrawColor(R, r, g, b, a) (cur_col = ((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
+#define SDL_RenderFillRectF(R, q) sw_fill(q)
+#define ren 0
+static int rnd(float v) { return (int)floorf(v + 0.5f); }
+static void sw_fill(const SDL_FRect *q) {
+    Surf *s = tgt; int x0 = rnd(q->x), y0 = rnd(q->y), x1 = rnd(q->x + q->w), y1 = rnd(q->y + q->h);
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > s->w) x1 = s->w; if (y1 > s->h) y1 = s->h; if (x0 >= x1 || y0 >= y1) return;
+    unsigned a = cur_col & 255, r = cur_col >> 24, g = (cur_col >> 16) & 255, b = (cur_col >> 8) & 255; if (!a) return;
+    if (a == 255) {
+        uint8_t k[4] = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 }; uint32_t w; memcpy(&w, k, 4);
+        for (int y = y0; y < y1; y++) { uint32_t *p = (uint32_t *)(s->px + (size_t)y * s->pitch) + x0; for (int x = x0; x < x1; x++) *p++ = w; }
+    } else {
+        int a1 = a + (a >> 7);
+        for (int y = y0; y < y1; y++) { uint8_t *d = s->px + (size_t)y * s->pitch + x0 * 4;
+            for (int x = x0; x < x1; x++, d += 4) { d[0] += (int)((((int)r - d[0]) * a1) >> 8); d[1] += (int)((((int)g - d[1]) * a1) >> 8); d[2] += (int)((((int)b - d[2]) * a1) >> 8); d[3] = 255; } }
+    }
+}
+/* bilinear sample of the source window (sx,sy,sw,sh) at 24.8 fixed-point (u,v) */
+static inline void samp(const Img *im, int sx, int sy, int sw, int sh, int u, int v, unsigned out[4]) {
+    int ix = u >> 8, iy = v >> 8, fx = u & 255, fy = v & 255, ix1 = ix + 1, iy1 = iy + 1;
+    if (ix < 0) { ix = 0; fx = 0; } if (iy < 0) { iy = 0; fy = 0; } if (ix >= sw) { ix = sw - 1; fx = 0; } if (iy >= sh) { iy = sh - 1; fy = 0; }
+    if (ix1 >= sw) ix1 = sw - 1; if (iy1 >= sh) iy1 = sh - 1;
+    const uint8_t *p00 = im->px + ((size_t)(sy + iy) * im->w + sx + ix) * 4, *p10 = im->px + ((size_t)(sy + iy) * im->w + sx + ix1) * 4;
+    const uint8_t *p01 = im->px + ((size_t)(sy + iy1) * im->w + sx + ix) * 4, *p11 = im->px + ((size_t)(sy + iy1) * im->w + sx + ix1) * 4;
+    int w00 = (256 - fx) * (256 - fy), w10 = fx * (256 - fy), w01 = (256 - fx) * fy, w11 = fx * fy;
+    for (int k = 0; k < 4; k++) out[k] = (p00[k] * w00 + p10[k] * w10 + p01[k] * w01 + p11[k] * w11) >> 16;
+}
+static inline void put_blend(uint8_t *d, unsigned r, unsigned g, unsigned b, unsigned a) {   /* a 0..256 */
+    if (a >= 256) { d[0] = r; d[1] = g; d[2] = b; d[3] = 255; return; } if (!a) return;
+    d[0] += (int)((((int)r - d[0]) * (int)a) >> 8); d[1] += (int)((((int)g - d[1]) * (int)a) >> 8); d[2] += (int)((((int)b - d[2]) * (int)a) >> 8); d[3] = 255;
+}
+/* draw the window (sx,sy,sw,sh) of im into the float rect (x,y,w,h), rotated about its centre, optionally flipped, tinted 0xRRGGBBAA */
+static void sw_blit(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, float rot, int flipx, int flipy, uint32_t tint) {
+    Surf *s = tgt; unsigned tr = tint >> 24, tg = (tint >> 16) & 255, tb = (tint >> 8) & 255, ta = tint & 255; if (!ta || sw <= 0 || sh <= 0) return;
+    unsigned ta1 = ta + (ta >> 7); int tinted = (tr & tg & tb) != 255; if (tinted) { tr += tr >> 7; tg += tg >> 7; tb += tb >> 7; }
+    if (fabsf(rot) < 1e-4f) {
+        int dx0 = rnd(x), dy0 = rnd(y), dx1 = rnd(x + w), dy1 = rnd(y + h), dw = dx1 - dx0, dh = dy1 - dy0; if (dw <= 0 || dh <= 0) return;
+        int cx0 = dx0 < 0 ? 0 : dx0, cx1 = dx1 > s->w ? s->w : dx1, cy0 = dy0 < 0 ? 0 : dy0, cy1 = dy1 > s->h ? s->h : dy1; if (cx0 >= cx1 || cy0 >= cy1) return;
+        bool exact = dw == sw && dh == sh;
+        int du = (sw << 8) / dw, dv = (sh << 8) / dh;
+        for (int y2 = cy0; y2 < cy1; y2++) {
+            uint8_t *d = s->px + (size_t)y2 * s->pitch + cx0 * 4; int ry = y2 - dy0; if (flipy) ry = dh - 1 - ry;
+            if (exact) {
+                const uint8_t *p = im->px + ((size_t)(sy + ry) * im->w + sx + (flipx ? sw - 1 - (cx0 - dx0) : cx0 - dx0)) * 4; int step = flipx ? -4 : 4;
+                for (int x2 = cx0; x2 < cx1; x2++, d += 4, p += step) {
+                    unsigned a = p[3]; if (!a) continue; a = (a * ta1) >> 8; if (!a) continue;
+                    unsigned r = p[0], g = p[1], b = p[2]; if (tinted) { r = (r * tr) >> 8; g = (g * tg) >> 8; b = (b * tb) >> 8; }
+                    put_blend(d, r, g, b, a + (a >> 7));
+                }
+            } else {
+                int v = ry * dv + (dv >> 1) - 128;
+                for (int x2 = cx0; x2 < cx1; x2++, d += 4) {
+                    int rx = x2 - dx0; if (flipx) rx = dw - 1 - rx; int u = rx * du + (du >> 1) - 128; unsigned c[4]; samp(im, sx, sy, sw, sh, u, v, c);
+                    unsigned a = (c[3] * ta1) >> 8; if (!a) continue; if (tinted) { c[0] = (c[0] * tr) >> 8; c[1] = (c[1] * tg) >> 8; c[2] = (c[2] * tb) >> 8; }
+                    put_blend(d, c[0], c[1], c[2], a + (a >> 7));
+                }
+            }
+        }
+        return;
+    }
+    float ca = cosf(rot), sa = sinf(rot), hw = w / 2, hh = h / 2, ccx = x + hw, ccy = y + hh;
+    float ex = fabsf(hw * ca) + fabsf(hh * sa), ey = fabsf(hw * sa) + fabsf(hh * ca);
+    int x0 = (int)floorf(ccx - ex), x1 = (int)ceilf(ccx + ex), y0 = (int)floorf(ccy - ey), y1 = (int)ceilf(ccy + ey);
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > s->w) x1 = s->w; if (y1 > s->h) y1 = s->h;
+    float kx = sw / w, ky = sh / h;
+    for (int y2 = y0; y2 < y1; y2++) {
+        uint8_t *d = s->px + (size_t)y2 * s->pitch + x0 * 4;
+        for (int x2 = x0; x2 < x1; x2++, d += 4) {
+            float px = x2 + 0.5f - ccx, py = y2 + 0.5f - ccy, lx = px * ca + py * sa + hw, ly = -px * sa + py * ca + hh;
+            if (lx < 0 || ly < 0 || lx >= w || ly >= h) continue;
+            float fu = (flipx ? w - lx : lx) * kx - 0.5f, fv = (flipy ? h - ly : ly) * ky - 0.5f; unsigned c[4]; samp(im, sx, sy, sw, sh, (int)(fu * 256), (int)(fv * 256), c);
+            unsigned a = (c[3] * ta1) >> 8; if (!a) continue; if (tinted) { c[0] = (c[0] * tr) >> 8; c[1] = (c[1] * tg) >> 8; c[2] = (c[2] * tb) >> 8; }
+            put_blend(d, c[0], c[1], c[2], a + (a >> 7));
+        }
+    }
+}
+Img *plat_img_load(const char *name) {
+    char p[1024]; snprintf(p, sizeof p, "%s/%s.png", gfxdir, name);
+    int w, h, n; unsigned char *px = stbi_load(p, &w, &h, &n, 4); if (!px) return NULL;
+    Img *im = calloc(1, sizeof *im); im->w = w; im->h = h; im->px = malloc((size_t)w * h * 4); if (!im->px) { free(im); stbi_image_free(px); return NULL; }
+    memcpy(im->px, px, (size_t)w * h * 4); stbi_image_free(px); return im;
+}
+void plat_img_free(Img *im) { if (im) { free(im->px); free(im); } }
+int plat_img_w(const Img *im) { return im->w; }
+size_t plat_img_bytes(const Img *im) { (void)im; return 0; }
+int plat_img_h(const Img *im) { return im->h; }
+void plat_img_draw(const Img *im, float x, float y, float sx, float sy, float rot, uint32_t tint) {
+    if (!im) return; sw_blit(im, 0, 0, im->w, im->h, x, y, im->w * fabsf(sx), im->h * fabsf(sy), rot, sx < 0, sy < 0, tint);
+}
+void plat_img_draw_part(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, uint32_t tint) {
+    if (!im) return; sw_blit(im, sx, sy, sw, sh, x, y, w, h, 0, 0, 0, tint);
+}
+#else
 /* ---- images */
 Img *plat_img_load(const char *name) {
     char p[1024]; snprintf(p, sizeof p, "%s/%s.png", gfxdir, name);
@@ -319,6 +445,8 @@ void plat_img_draw_part(const Img *im, int sx, int sy, int sw, int sh, float x, 
     SDL_Rect s = { sx, sy, sw, sh }; SDL_FRect d = { x, y, w, h };
     SDL_RenderCopyF(ren, im->t, &s, &d);
 }
+
+#endif
 
 /* ---- shapes */
 static void setc(uint32_t c) { SDL_SetRenderDrawColor(ren, c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255); }
@@ -359,6 +487,29 @@ void plat_rrect_line(float x, float y, float w, float h, float r, uint32_t c) {
     plat_line(x + 1, y + h - r, x + r, y + h - 1, 1, c); plat_line(x + w - 1, y + h - r, x + w - r, y + h - 1, 1, c);
 }
 
+#ifdef WIIU_DUAL
+/* ---- text (cached white renders as RGBA images, tinted at draw) */
+#define TC 256
+static struct { char *s; int size; Img im; } tc[TC]; static int tcn;
+static int tc_get(float size, const char *s) {
+    int sz = (int)(size * 10);
+    for (int i = 0; i < TC; i++) if (tc[i].s && tc[i].size == sz && !strcmp(tc[i].s, s)) return i;
+    int i = tcn++ % TC; if (tc[i].s) { free(tc[i].s); free(tc[i].im.px); tc[i].s = NULL; }
+    TTF_Font *f = font(size); SDL_Color w = { 255, 255, 255, 255 };
+    SDL_Surface *sf = TTF_RenderUTF8_Blended(f, *s ? s : " ", w); SDL_Surface *c = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(sf);
+    tc[i].im.w = c->w; tc[i].im.h = c->h; tc[i].im.px = malloc((size_t)c->w * c->h * 4);
+    for (int y = 0; y < c->h; y++) memcpy(tc[i].im.px + (size_t)y * c->w * 4, (uint8_t *)c->pixels + (size_t)y * c->pitch, (size_t)c->w * 4);
+    tc[i].s = strdup(s); tc[i].size = sz; SDL_FreeSurface(c);
+    return i;
+}
+float plat_text_w(float size, const char *s) { if (!*s) return 0; int w, h; TTF_SizeUTF8(font(size), s, &w, &h); return (float)w; }
+void plat_text(float x, float y, float size, uint32_t c, int fl, const char *s) {
+    if (!*s) return; int i = tc_get(size, s); float w = (float)tc[i].im.w, h = (float)tc[i].im.h;
+    if ((fl & 3) == T_CENTER) x -= w / 2; else if ((fl & 3) == T_RIGHT) x -= w;
+    if (fl & T_SHADOW) sw_blit(&tc[i].im, 0, 0, tc[i].im.w, tc[i].im.h, x + 1, y + 1, w, h, 0, 0, 0, (c & 255) * 3 / 5);
+    sw_blit(&tc[i].im, 0, 0, tc[i].im.w, tc[i].im.h, x, y, w, h, 0, 0, 0, c);
+}
+#else
 /* ---- text (cached white renders, tinted at draw) */
 #define TC 256
 static struct { char *s; int size; SDL_Texture *t; int w, h; } tc[TC]; static int tcn;
@@ -379,6 +530,8 @@ void plat_text(float x, float y, float size, uint32_t c, int fl, const char *s) 
     if (fl & T_SHADOW) { SDL_SetTextureColorMod(tc[i].t, 0, 0, 0); SDL_SetTextureAlphaMod(tc[i].t, (c & 255) * 3 / 5); SDL_FRect s2 = { x + 1, y + 1, w, d.h }; SDL_RenderCopyF(ren, tc[i].t, NULL, &s2); }
     tint_set(tc[i].t, c); SDL_RenderCopyF(ren, tc[i].t, NULL, &d);
 }
+
+#endif
 
 #if defined(__WIIU__) && !defined(WIIU_DUAL)
 /* Wii U screen: a pink backdrop with drifting petals, a header with the logo, the two 3DS screens in frames and a footer with the controls. */
@@ -423,7 +576,7 @@ static void fb_attach(int id, Fb *f) {
  *   Console layout (default): TV = a framed 2x top screen on the left, the touch screen mirrored beside it for anyone watching, a status panel, header and footer.
  *   Theater layout (ZL+ZR toggles): TV = the top screen at 3x, full height.
  *   GamePad: the touch screen at 2x in the middle, title/status on the left, controls on the right.  Petals drift over the chrome on both. */
-static SDL_Texture *t_tv, *t_dr, *bg_con, *bg_thr, *bg_pad; static int tv_layout, bg_sig = -1;
+static Surf bg_con, bg_thr, bg_pad; static int tv_layout, bg_sig = -1;
 typedef struct { float x, y, v, ph, s; } Petal; static Petal pet[16];
 static void chrome_draw_status(float x, float y, bool tv) {
     int on = net_state > 0;
@@ -433,7 +586,7 @@ static void chrome_draw_status(float x, float y, bool tv) {
 static void chrome_build(void) {
     static Img *logo; static bool tried; if (!tried) { logo = plat_img_load("bd_logo"); tried = true; }
     /* TV, console layout */
-    SDL_SetRenderTarget(ren, bg_con); plat_rect_grad(0, 0, 1280, 720, RGB(255, 200, 222), RGB(150, 104, 190));
+    tgt = &bg_con; plat_rect_grad(0, 0, 1280, 720, RGB(255, 200, 222), RGB(150, 104, 190));
     plat_circle(1180, 60, 150, RGBA(255, 255, 255, 28)); plat_circle(90, 690, 190, RGBA(255, 255, 255, 22)); plat_circle(640, 760, 260, RGBA(120, 60, 160, 40));
     plat_rrect(0, 0, 1280, 84, 0, RGBA(60, 28, 84, 200)); if (logo) plat_img_draw(logo, 22, 4, 0.30f, 0.30f, 0, RGB(255, 255, 255));
     plat_text(1256, 22, 30, RGB(255, 255, 255), T_RIGHT | T_SHADOW, "Wii U Edition");
@@ -446,10 +599,10 @@ static void chrome_build(void) {
     plat_text(40, 656, 18, RGB(255, 240, 248), T_LEFT, "D-pad / stick  Move      A  Select      B  Back      L R  Shoulders      +  Start      -  Select      ZL+ZR  Layout");
     plat_text(40, 684, 14, RGB(230, 205, 245), T_LEFT, "Play with the GamePad touch screen or any controller  -  Online with room codes, cross-play with 3DS and web");
     /* TV, theater layout */
-    SDL_SetRenderTarget(ren, bg_thr); plat_rect_grad(0, 0, 1280, 720, RGB(255, 196, 218), RGB(176, 120, 200));
+    tgt = &bg_thr; plat_rect_grad(0, 0, 1280, 720, RGB(255, 196, 218), RGB(176, 120, 200));
     for (int i = 0; i < 9; i++) { float y = 40 + i * 82; plat_circle(i % 2 ? 14 : 1266, y, 22 + (i % 3) * 6, RGBA(255, 255, 255, 60)); plat_circle(i % 2 ? 30 : 1250, y + 40, 10, RGBA(255, 255, 255, 40)); }
     /* GamePad */
-    SDL_SetRenderTarget(ren, bg_pad); plat_rect_grad(0, 0, 854, 480, RGB(255, 200, 222), RGB(150, 100, 190));
+    tgt = &bg_pad; plat_rect_grad(0, 0, 854, 480, RGB(255, 200, 222), RGB(150, 100, 190));
     plat_rrect(0, 0, 107, 480, 0, RGBA(60, 28, 84, 70)); plat_rrect(747, 0, 107, 480, 0, RGBA(60, 28, 84, 70));
     if (logo) plat_img_draw(logo, 8, 8, 0.40f, 0.40f, 0, RGB(255, 255, 255));
     plat_text(53, 114, 15, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Blossom Drop"); plat_text(53, 134, 11, RGB(255, 240, 248), T_CENTER, "Wii U Edition");
@@ -458,14 +611,12 @@ static void chrome_build(void) {
     static const char *H[] = { "D-pad", "Move", "A  B", "Select / Back", "X  Y", "Actions", "L  R", "Shoulders", "+  -", "Start / Select" };
     for (int i = 0; i < 5; i++) { plat_text(854 - 53, 50 + i * 62, 14, RGB(255, 255, 255), T_CENTER | T_SHADOW, H[i * 2]); plat_text(854 - 53, 70 + i * 62, 10, RGB(255, 240, 248), T_CENTER, H[i * 2 + 1]); }
     plat_text(854 - 53, 440, 10, RGB(255, 240, 248), T_CENTER, "ZL+ZR: TV layout");
-    SDL_SetRenderTarget(ren, scr[0]); cur = 0; bg_sig = (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen;
+    tgt = &scr[0]; cur = 0; bg_sig = (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen;
 }
 static void fb_backdrops(void) {
-    t_tv = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720); t_dr = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 854, 480);
-    bg_con = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720); bg_thr = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720);
-    bg_pad = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 854, 480);
+    bg_con = (Surf){ calloc(1280 * 720, 4), 1280, 720, 1280 * 4 }; bg_thr = (Surf){ calloc(1280 * 720, 4), 1280, 720, 1280 * 4 }; bg_pad = (Surf){ calloc(854 * 480, 4), 854, 480, 854 * 4 };
     for (int i = 0; i < 16; i++) { pet[i].x = (float)((i * 197) % 1280); pet[i].y = (float)((i * 89) % 720); pet[i].v = 0.6f + (i % 5) * 0.25f; pet[i].ph = (float)i; pet[i].s = 4 + (i % 4); }
-    chrome_build();
+    if (bg_con.px && bg_thr.px && bg_pad.px) chrome_build();
 }
 static bool wiiu_video_init(void) {
     static bool first = true;
@@ -475,7 +626,7 @@ static bool wiiu_video_init(void) {
         fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100);
         if (!fbtv.mem || !fbdr.mem) { wlog("out of memory for the screens"); return false; }
         memset(fbtv.mem, 0, fbtv.size); memset(fbdr.mem, 0, fbdr.size);
-        fb_backdrops(); if (!t_tv || !t_dr || !bg_con || !bg_thr || !bg_pad) { wlog("textures failed: %s", SDL_GetError()); return false; }
+        fb_backdrops(); if (!bg_con.px || !bg_thr.px || !bg_pad.px) { wlog("out of memory for the backdrops"); return false; }
     }
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr);
@@ -487,30 +638,50 @@ static void petals(float w, float h, uint32_t col) {
         plat_circle(fmodf(p->x + sinf(p->ph) * 18, w), p->y, p->s * (w > 900 ? 1.0f : 0.8f), col);
     }
 }
+typedef struct { int x0, y0, x1, y1; } Rc;
+/* copy the backdrop into d, skipping rectangles (sorted left to right) that will be overwritten anyway */
+static void bg_copy(Surf *d, const Surf *bg, const Rc *cv, int nc) {
+    for (int y = 0; y < d->h; y++) {
+        uint8_t *dr = d->px + (size_t)y * d->pitch; const uint8_t *br = bg->px + (size_t)y * bg->pitch; int x = 0;
+        for (int i = 0; i < nc; i++) if (y >= cv[i].y0 && y < cv[i].y1) { if (cv[i].x0 > x) memcpy(dr + x * 4, br + x * 4, (size_t)(cv[i].x0 - x) * 4); x = cv[i].x1; }
+        if (x < d->w) memcpy(dr + x * 4, br + x * 4, (size_t)(d->w - x) * 4);
+    }
+}
+/* nearest-neighbour integer upscale of src into d at (dx,dy) */
+static void scale_into(Surf *d, int dx, int dy, const Surf *src, int k) {
+    for (int sy = 0; sy < src->h; sy++) {
+        const uint32_t *sr = (const uint32_t *)(src->px + (size_t)sy * src->pitch); uint32_t *r0 = (uint32_t *)(d->px + (size_t)(dy + sy * k) * d->pitch) + dx;
+        if (k == 1) memcpy(r0, sr, (size_t)src->w * 4);
+        else { uint32_t *o = r0; for (int x = 0; x < src->w; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *o++ = v; }
+               for (int r = 1; r < k; r++) memcpy((uint32_t *)(d->px + (size_t)(dy + sy * k + r) * d->pitch) + dx, r0, (size_t)src->w * k * 4); }
+    }
+}
 static void wiiu_present(void) {
     static uint32_t t0, prevz; static uint32_t stage[1280 * 720];
     if (bg_sig != (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen) chrome_build();
     uint32_t z = in.held & (K_ZL | K_ZR); if (z == (K_ZL | K_ZR) && prevz != z) tv_layout ^= 1; prevz = z;
-    /* TV */
-    SDL_SetRenderTarget(ren, t_tv); SDL_RenderCopy(ren, tv_layout ? bg_thr : bg_con, NULL, NULL);
-    SDL_Rect a, b;
-    if (tv_layout) { a = (SDL_Rect){ TV_MX, 0, 1200, 720 }; SDL_RenderCopy(ren, scr[0], NULL, &a); }
-    else { petals(1280, 640, RGBA(255, 255, 255, 120)); a = (SDL_Rect){ 26, 110, 800, 480 }; SDL_RenderCopy(ren, scr[0], NULL, &a); b = (SDL_Rect){ 900, 140, 320, 240 }; SDL_RenderCopy(ren, scr[1], NULL, &b); }
-    /* GamePad */
-    SDL_SetRenderTarget(ren, t_dr); SDL_RenderCopy(ren, bg_pad, NULL, NULL); petals(854, 480, RGBA(255, 255, 255, 110));
-    a = (SDL_Rect){ DR_MX, 0, 640, 480 }; SDL_RenderCopy(ren, scr[1], NULL, &a);
-    /* get both pictures into OSScreen's memory (OSScreen may hand back the other half of its buffer after a flip: re-check where pixel (3,7) lives) */
-    Fb *fs[2] = { &fbtv, &fbdr }; static const int ids[2] = { SCREEN_TV, SCREEN_DRC }; SDL_Texture *ts[2] = { t_tv, t_dr };
+    Fb *fs[2] = { &fbtv, &fbdr }; static const int ids[2] = { SCREEN_TV, SCREEN_DRC };
+    /* OSScreen may hand back the other half of its buffer after a flip: re-check where pixel (3,7) lives before writing */
+    for (int i = 0; i < 2; i++) { Fb *f = fs[i]; if (f->ok) { OSScreenPutPixelEx((OSScreenID)ids[i], 3, 7, 0x6B7C8D00); if ((f->base[7 * f->pitch + 3] & 0xFFFFFF00u) != 0x6B7C8D00u) fb_find(ids[i], f); } }
     for (int i = 0; i < 2; i++) {
-        Fb *f = fs[i]; if (f->ok) { OSScreenPutPixelEx((OSScreenID)ids[i], 3, 7, 0x6B7C8D00); if ((f->base[7 * f->pitch + 3] & 0xFFFFFF00u) != 0x6B7C8D00u) fb_find(ids[i], f); }
-        SDL_SetRenderTarget(ren, ts[i]);
-        if (f->ok) SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, f->base, f->pitch * 4);
-        else { SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, stage, f->w * 4); for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) OSScreenPutPixelEx((OSScreenID)ids[i], x, y, stage[y * f->w + x]); }
+        Fb *f = fs[i]; Surf d = f->ok ? (Surf){ (uint8_t *)f->base, f->w, f->h, f->pitch * 4 } : (Surf){ (uint8_t *)stage, f->w, f->h, f->w * 4 };
+        if (i == 0) {
+            if (tv_layout) { Rc cv[1] = { { TV_MX, 0, TV_MX + 1200, 720 } }; bg_copy(&d, &bg_thr, cv, 1); scale_into(&d, TV_MX, 0, &scr[0], 3); }
+            else {
+                Rc cv[2] = { { 26, 110, 826, 590 }, { 900, 140, 1220, 380 } }; bg_copy(&d, &bg_con, cv, 2);
+                tgt = &d; petals(1280, 640, RGBA(255, 255, 255, 120));
+                scale_into(&d, 26, 110, &scr[0], 2); scale_into(&d, 900, 140, &scr[1], 1);
+            }
+        } else {
+            Rc cv[1] = { { DR_MX, 0, DR_MX + 640, 480 } }; bg_copy(&d, &bg_pad, cv, 1); tgt = &d; petals(854, 480, RGBA(255, 255, 255, 110));
+            scale_into(&d, DR_MX, 0, &scr[1], 2);
+        }
+        if (!f->ok) for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) OSScreenPutPixelEx((OSScreenID)ids[i], x, y, stage[y * f->w + x]);
     }
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC);
-    SDL_SetRenderTarget(ren, scr[0]); cur = 0;
-    uint32_t now = SDL_GetTicks(); if (now - t0 < 16) SDL_Delay(16 - (now - t0)); t0 = SDL_GetTicks();
+    tgt = &scr[0]; cur = 0;
+    uint32_t now = SDL_GetTicks(); if (!nscript && now - t0 < 16) SDL_Delay(16 - (now - t0)); t0 = SDL_GetTicks();
 }
 #endif
 
