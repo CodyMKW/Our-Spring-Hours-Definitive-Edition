@@ -7,7 +7,8 @@ The standalone Blossom Drop on the Wii U. It is the same game code as the 3DS ve
 ## Install
 1. Use a Wii U with [Aroma](https://aroma.foryour.cafe/).
 2. Copy `BlossomDrop.wuhb` to `sd:/wiiu/apps/` (a file there appears in the Aroma menu). Saves go to `sd:/wiiu/apps/BlossomDrop/save/`.
-3. If something goes wrong, `sd:/wiiu/apps/BlossomDrop/log.txt` says which content folder was found and whether video/audio/controllers started.
+3. If something goes wrong, `sd:/wiiu/apps/BlossomDrop/log.txt` says which content folder was found and how the screens were set up.
+4. `BlossomDrop-mirror.wuhb` is a fallback build (see "Two builds" below); keep only one of them on the SD card at a time.
 
 ## Controls
 | Wii U | Game |
@@ -16,12 +17,20 @@ The standalone Blossom Drop on the Wii U. It is the same game code as the 3DS ve
 | L / R, ZL / ZR | L / R, ZL / ZR |
 | + / - | Start / Select |
 | D-pad or left stick | Directions |
-| GamePad touch | The 3DS touch screen (the right-hand picture; the GamePad shows a copy of the TV) |
+| GamePad touch | The 3DS touch screen (the picture on the GamePad) |
 
-Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping.
+Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping. HOME works as usual.
 
-## Screen layout
-One 1280x720 picture, shown on the TV and copied to the GamePad: header with the logo, the 3DS top screen (left, 1.7x) and touch screen (right, 1.7x) in frames, and a controls footer. Touch coordinates are mapped from the GamePad onto the right-hand screen.
+## Screen layout (BlossomDrop.wuhb)
+- **TV = the 3DS top screen**, drawn 3x (1200x720, full height, crisp), with a petal-pink border either side.
+- **GamePad = the 3DS touch screen**, drawn 2x (640x480) in the middle of the 854x480 display, with the title/logo on the left and a controls cheat-sheet on the right.
+- The SDL2 port for Wii U can only mirror one picture to both displays, so this build does not use SDL video at all: SDL's software renderer draws the two 3DS screens into memory and the program writes the pixels to the TV and GamePad itself through `OSScreen` (coreinit). Buttons/touch come from `VPAD` (GamePad) and SDL (other controllers), HOME/exit from `ProcUI`. The row pitch of each OSScreen buffer is measured at start-up (two marker pixels are plotted and searched for) and logged to `log.txt`; if that fails it falls back to plotting pixel by pixel (slow but correct).
+
+## Two builds
+| File | Screens | Notes |
+|---|---|---|
+| `BlossomDrop.wuhb` | TV = top, GamePad = touch | default; software-rendered, so a bit heavier on the CPU |
+| `BlossomDrop-mirror.wuhb` | one 1280x720 picture (both 3DS screens side by side, header, controls bar) on the TV, GamePad mirrors it | the earlier SDL/GPU build, compiled with `-DBD_WIIU_MIRROR`; use it if the default misbehaves |
 
 ## Online play and cross-play
 Uses the same relay as the 3DS and web versions (plain `http://bdonlinerelay.codymkw.workers.dev/`, via libcurl) and shows up on the relay's status page with a **Wii U** badge. The Wii U has no friend list the game can read, so you play with a **room code**: on the Online screen press Room code, type the same code as your opponent (on a 3DS, a Wii U or in the web version's "Play on 3DS" tab) and challenge them. The on-screen keyboard: touch keys or D-pad + A, B = delete, + = OK, - = cancel. You appear as `Player###`.

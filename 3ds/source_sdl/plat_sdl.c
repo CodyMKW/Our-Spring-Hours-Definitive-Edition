@@ -38,6 +38,19 @@ static TTF_Font *font(float size) {
 #define WIIU_SD "fs:/vol/external01/wiiu/apps/BlossomDrop"
 #include <curl/curl.h>
 #include <nn/ac/ac_c.h>
+#ifndef BD_WIIU_MIRROR
+/* Default build ("dual screen"): the TV shows the 3DS top screen and the GamePad shows the touch screen.  The SDL2 Wii U port can only
+ * mirror one picture to both displays, so this build draws with SDL's software renderer into memory and puts the pixels on the two
+ * displays itself through OSScreen (coreinit); input comes from VPAD (GamePad) and SDL (Pro Controller etc.), foreground handling from ProcUI.
+ * -DBD_WIIU_MIRROR builds the older single-picture layout (SDL window, both screens on the TV, GamePad mirrors it). */
+#define WIIU_DUAL 1
+#include <coreinit/screen.h>
+#include <coreinit/memdefaultheap.h>
+#include <coreinit/cache.h>
+#include <coreinit/foreground.h>
+#include <proc_ui/procui.h>
+#include <vpad/input.h>
+#endif
 /* Layout on the 1280x720 picture (the GamePad shows a copy of it): the 3DS top screen on the left at 1.7x, the touch screen on the right at 1.7x. */
 #define W_SC 1.7f
 #define W_AX 16
@@ -47,6 +60,20 @@ static TTF_Font *font(float size) {
 static const char *WROOTS[] = { "fs:/vol/content", "/vol/content", "romfs:", WIIU_SD "/content", NULL };
 static SDL_GameController *pads[8]; static int npads; static SDL_AudioDeviceID adev;
 static float finger_x, finger_y; static bool finger_down;
+#ifdef WIIU_DUAL
+/* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
+typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; } Fb;
+static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
+static uint32_t *px_top, *px_bot, *bg_tv, *bg_dr;   /* readbacks of the two 3DS screens (400x240, 320x240) and the two backdrops */
+#define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
+#define TV_MX 40    /* the top screen is shown 3x (1200x720) in the middle of the 1280x720 TV */
+static bool ps_released;
+static bool wiiu_video_init(void);
+static void wiiu_present(void);
+#endif
+#if defined(__WIIU__) && !defined(WIIU_DUAL)
+static void wiiu_compose(void);
+#endif
 static void wlog(const char *f, ...) { char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); FILE *l = fopen(WIIU_SD "/log.txt", "ab"); if (l) { fprintf(l, "%s\n", b); fclose(l); } }
 #endif
 static const char *CANDS[] = { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/google-fonts/ofl/opensans/OpenSans[wdth,wght].ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", NULL };
@@ -92,14 +119,26 @@ bool plat_init(int argc, char **argv) {
     for (int i = 0; WROOTS[i]; i++) { char t[600]; snprintf(t, sizeof t, "%s/gfx/bd_logo.png", WROOTS[i]); FILE *f = fopen(t, "rb"); if (f) { fclose(f); snprintf(romfs, sizeof romfs, "%s", WROOTS[i]); break; } }
     snprintf(gfxdir, sizeof gfxdir, "%s/gfx", romfs); snprintf(savedir, sizeof savedir, "%s/save", WIIU_SD);
     wlog("content root: %s", romfs);
+#ifdef WIIU_DUAL
+    if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) { wlog("SDL_Init: %s", SDL_GetError()); return false; }
+    ProcUIInit(OSSavesDone_ReadyToRelease); VPADInit();
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) { wlog("SDL_Init: %s", SDL_GetError()); return false; }
+#endif
     static char fp[600]; snprintf(fp, sizeof fp, "%s/font.ttf", romfs); fontpath = fp;
 #else
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { plat_log("SDL: %s", SDL_GetError()); return false; }
 #endif
     TTF_Init();
     for (int i = 0; !fontpath && CANDS[i]; i++) { FILE *f = fopen(CANDS[i], "rb"); if (f) { fclose(f); fontpath = CANDS[i]; } }
-#ifdef __WIIU__
+#ifdef WIIU_DUAL
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    { SDL_Surface *dummy = SDL_CreateRGBSurfaceWithFormat(0, 16, 16, 32, SDL_PIXELFORMAT_RGBA32); ren = dummy ? SDL_CreateSoftwareRenderer(dummy) : NULL; }
+    SDL_GameControllerEventState(SDL_ENABLE);
+    for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) pads[npads++] = SDL_GameControllerOpen(i);
+    wlog("software renderer %s, %d controller(s)", ren ? "ok" : "FAILED", npads);
+    wiiu_audio_open();
+#elif defined(__WIIU__)
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     win = SDL_CreateWindow("Blossom Drop", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_FULLSCREEN);
     if (!win) { wlog("window: %s", SDL_GetError()); return false; }
@@ -114,7 +153,9 @@ bool plat_init(int argc, char **argv) {
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
 #endif
     if (!ren) { plat_log("renderer: %s", SDL_GetError()); return false; }
-#ifdef __WIIU__
+#ifdef WIIU_DUAL
+    /* drawing targets are textures; no window, so no logical size */
+#elif defined(__WIIU__)
     SDL_RenderSetLogicalSize(ren, 1280, 720);
 #else
     SDL_RenderSetLogicalSize(ren, 400, 480);
@@ -123,13 +164,21 @@ bool plat_init(int argc, char **argv) {
     scr[0] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 400, 240);
     scr[1] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 320, 240);
     mkdir(savedir, 0777);
+#ifdef WIIU_DUAL
+    if (!wiiu_video_init()) { wlog("OSScreen setup failed"); return false; }
+#endif
     if (script_s) {
         char *d = strdup(script_s); script = calloc(8192, sizeof(char *));
         for (char *t = strtok(d, ","); t && nscript < 8192; t = strtok(NULL, ",")) script[nscript++] = t;
     }
     return true;
 }
-void plat_exit(void) { SDL_Quit(); }
+void plat_exit(void) {
+#ifdef WIIU_DUAL
+    ProcUIShutdown();
+#endif
+    SDL_Quit();
+}
 
 static uint32_t keybit(const char *n) {
     static const struct { const char *n; uint32_t b; } T[] = { {"a",K_A},{"b",K_B},{"x",K_X},{"y",K_Y},{"l",K_L},{"r",K_R},{"start",K_START},{"select",K_SELECT},{"up",K_UP},{"down",K_DOWN},{"left",K_LEFT},{"right",K_RIGHT},{"zl",K_ZL},{"zr",K_ZR} };
@@ -144,11 +193,17 @@ static void save_shot(const char *path) {
 }
 static bool shot_pending; static char shot_name[256];
 
-#ifdef __WIIU__
-static void wiiu_compose(void);
-#endif
 bool plat_frame_begin(void) {
     uint32_t prevh = in.held; bool pth = in.touch_held;
+#ifdef WIIU_DUAL
+    for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
+        ProcUIStatus ps = ProcUIProcessMessages(TRUE);
+        if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
+        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { ps_released = true; ProcUIDrawDoneRelease(); continue; }
+        else if (ps == PROCUI_STATUS_IN_FOREGROUND) { if (ps_released) { ps_released = false; wiiu_video_init(); } break; }
+        else break;
+    }
+#endif
     SDL_Event e; while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) quit_req = true;
 #ifdef __WIIU__
@@ -169,10 +224,27 @@ bool plat_frame_begin(void) {
         if (lx < -16000) held |= K_LEFT; if (lx > 16000) held |= K_RIGHT; if (ly < -16000) held |= K_UP; if (ly > 16000) held |= K_DOWN;
         if (SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) held |= K_ZL; if (SDL_GameControllerGetAxis(pads[p], SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) held |= K_ZR;
     }
+#ifdef WIIU_DUAL
+    {   /* GamePad: buttons, left stick and the touch screen (calibrated to 854x480; the touch screen is drawn 2x at DR_MX) */
+        VPADStatus vs; VPADReadError ve = VPAD_READ_SUCCESS;
+        if (VPADRead(VPAD_CHAN_0, &vs, 1, &ve) > 0 && ve == VPAD_READ_SUCCESS) {
+            static const struct { uint32_t b, k; } VM[] = { {VPAD_BUTTON_A, K_A}, {VPAD_BUTTON_B, K_B}, {VPAD_BUTTON_X, K_X}, {VPAD_BUTTON_Y, K_Y}, {VPAD_BUTTON_L, K_L}, {VPAD_BUTTON_R, K_R},
+                {VPAD_BUTTON_PLUS, K_START}, {VPAD_BUTTON_MINUS, K_SELECT}, {VPAD_BUTTON_UP, K_UP}, {VPAD_BUTTON_DOWN, K_DOWN}, {VPAD_BUTTON_LEFT, K_LEFT}, {VPAD_BUTTON_RIGHT, K_RIGHT}, {VPAD_BUTTON_ZL, K_ZL}, {VPAD_BUTTON_ZR, K_ZR} };
+            for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (vs.hold & VM[i].b) held |= VM[i].k;
+            if (vs.leftStick.x < -0.5f) held |= K_LEFT; if (vs.leftStick.x > 0.5f) held |= K_RIGHT; if (vs.leftStick.y > 0.5f) held |= K_UP; if (vs.leftStick.y < -0.5f) held |= K_DOWN;
+            if (vs.tpNormal.touched) {
+                VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &vs.tpNormal);
+                float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
+                if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
+            }
+        }
+    }
+#else
     if (finger_down) {   /* the GamePad shows a copy of the whole 1280x720 picture; the touch screen sits at (W_BX, W_BY) at W_SC x */
         float lx = (finger_x * 1280 - W_BX) / W_SC, ly = (finger_y * 720 - W_BY) / W_SC;
         if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
     }
+#endif
 #endif
     if (script) {
         if (waitf > 0) waitf--;
@@ -200,8 +272,12 @@ bool plat_frame_begin(void) {
     return !quit_req;
 }
 void plat_frame_end(void) {
+#ifdef WIIU_DUAL
+    wiiu_present();
+    return;
+#endif
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
-#ifdef __WIIU__
+#if defined(__WIIU__) && !defined(WIIU_DUAL)
     wiiu_compose();
 #else
     SDL_Rect a = { 0, 0, 400, 240 }, b = { 40, 240, 320, 240 };
@@ -302,7 +378,7 @@ void plat_text(float x, float y, float size, uint32_t c, int fl, const char *s) 
     tint_set(tc[i].t, c); SDL_RenderCopyF(ren, tc[i].t, NULL, &d);
 }
 
-#ifdef __WIIU__
+#if defined(__WIIU__) && !defined(WIIU_DUAL)
 /* Wii U screen: a pink backdrop with drifting petals, a header with the logo, the two 3DS screens in frames and a footer with the controls. */
 static void wiiu_compose(void) {
     static Img *logo; static bool tried; if (!tried) { logo = plat_img_load("bd_logo"); tried = true; }
@@ -318,6 +394,95 @@ static void wiiu_compose(void) {
     plat_text(W_BX + 320 * W_SC / 2, W_BY + 240 * W_SC + 18, 20, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Touch screen  -  tap it on the GamePad");
     plat_rrect(16, 650, 1248, 52, 16, RGBA(60, 20, 70, 140));
     plat_text(640, 662, 24, RGB(255, 240, 248), T_CENTER, "A / B / X / Y   Buttons     D-pad or Left stick   Move     L / R   Shoulders     +   Start     -   Select");
+}
+#endif
+
+#ifdef WIIU_DUAL
+/* ---- Wii U dual-screen output.  OSScreen hands out one linear 32-bit buffer per display; we find where pixel (x,y) lives by plotting two
+ * marker pixels with OSScreenPutPixelEx and searching the buffer (so we never have to guess the row pitch), then write our pictures straight in. */
+static bool fb_find(int id, Fb *f) {
+    uint32_t *m = (uint32_t *)f->mem; size_t nw = f->size / 4, a = (size_t)-1, b = (size_t)-1;
+    OSScreenPutPixelEx((OSScreenID)id, 100, 2, 0x5A6B7C00); OSScreenPutPixelEx((OSScreenID)id, 3, 7, 0x6B7C8D00);
+    for (size_t i = 0; i < nw && (a == (size_t)-1 || b == (size_t)-1); i++) {
+        uint32_t v = m[i] & 0xFFFFFF00u;
+        if (v == 0x5A6B7C00u && a == (size_t)-1) a = i; else if (v == 0x6B7C8D00u && b == (size_t)-1) b = i;
+    }
+    f->ok = false; if (a == (size_t)-1 || b == (size_t)-1 || b <= a) return false;
+    size_t d = b - a + 97; if (d % 5) return false;
+    int pitch = (int)(d / 5); if (pitch < f->w || pitch > f->w + 1024 || a < (size_t)(2 * pitch + 100)) return false;
+    size_t off = a - (size_t)(2 * pitch + 100); if (off + (size_t)pitch * f->h > nw) return false;
+    f->base = m + off; f->pitch = pitch; f->ok = true; return true;
+}
+static void fb_attach(int id, Fb *f) {
+    OSScreenSetBufferEx((OSScreenID)id, f->mem); OSScreenEnableEx((OSScreenID)id, TRUE);
+    bool ok = fb_find(id, f); wlog("screen %d: %s (size %u, pitch %d)", id, ok ? "direct" : "pixel-by-pixel fallback", (unsigned)f->size, f->ok ? f->pitch : 0);
+}
+static void fb_backdrops(void) {
+    SDL_Texture *t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+    static Img *logo; if (!logo) logo = plat_img_load("bd_logo");
+    if (t) {   /* TV: the top screen sits in the middle; the 40 px either side are a petal-pink border */
+        SDL_SetRenderTarget(ren, t); plat_rect_grad(0, 0, 1280, 720, RGB(255, 196, 218), RGB(176, 120, 200));
+        for (int i = 0; i < 9; i++) { float y = 40 + i * 82; plat_circle(i % 2 ? 14 : 1266, y, 22 + (i % 3) * 6, RGBA(255, 255, 255, 60)); plat_circle(i % 2 ? 30 : 1250, y + 40, 10, RGBA(255, 255, 255, 40)); }
+        SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, bg_tv, 1280 * 4);
+    }
+    SDL_Texture *d = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, 854, 480);
+    if (d) {   /* GamePad: the touch screen sits in the middle at 2x; the sides hold the title and the button hints */
+        SDL_SetRenderTarget(ren, d); plat_rect_grad(0, 0, 854, 480, RGB(255, 196, 218), RGB(150, 100, 190));
+        if (logo) plat_img_draw(logo, 8, 6, 0.40f, 0.40f, 0, RGB(255, 255, 255));
+        plat_text(53, 112, 15, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Blossom Drop"); plat_text(53, 132, 11, RGB(255, 240, 248), T_CENTER, "Wii U Edition");
+        plat_text(53, 200, 11, RGB(255, 240, 248), T_CENTER, "TOUCH SCREEN"); plat_text(53, 214, 10, RGB(255, 240, 248), T_CENTER, "tap here ->");
+        static const char *H[] = { "D-pad", "Move", "A B X Y", "Buttons", "L / R", "Shoulders", "+", "Start", "-", "Select" };
+        for (int i = 0; i < 5; i++) { plat_text(854 - 53, 60 + i * 56, 13, RGB(255, 255, 255), T_CENTER | T_SHADOW, H[i * 2]); plat_text(854 - 53, 78 + i * 56, 11, RGB(255, 240, 248), T_CENTER, H[i * 2 + 1]); }
+        SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, bg_dr, 854 * 4);
+    }
+    SDL_SetRenderTarget(ren, scr[0]); cur = 0;
+    if (t) SDL_DestroyTexture(t); if (d) SDL_DestroyTexture(d);
+}
+static bool wiiu_video_init(void) {
+    static bool first = true;
+    OSScreenInit();
+    if (first) {
+        first = false; fbtv.size = OSScreenGetBufferSizeEx(SCREEN_TV); fbdr.size = OSScreenGetBufferSizeEx(SCREEN_DRC);
+        fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100);
+        if (!fbtv.mem || !fbdr.mem) { wlog("out of memory for the screens"); return false; }
+        memset(fbtv.mem, 0, fbtv.size); memset(fbdr.mem, 0, fbdr.size);
+        px_top = malloc(400 * 240 * 4); px_bot = malloc(320 * 240 * 4); bg_tv = malloc(1280 * 720 * 4); bg_dr = malloc(854 * 480 * 4);
+        if (!px_top || !px_bot || !bg_tv || !bg_dr) return false;
+        fb_backdrops();
+    }
+    DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
+    fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr);
+    return true;
+}
+/* one source row repeated k times across, k times down, with the backdrop either side */
+static void blit_scaled(Fb *f, int id, const uint32_t *bg, int mx, const uint32_t *src, int sw, int sh, int k) {
+    static uint32_t row[1280], stage[1280 * 720]; int cw = sw * k, dw = f->w;
+    bool direct = f->ok; uint32_t *dst = direct ? f->base : stage; int dp = direct ? f->pitch : dw;
+    for (int sy = 0; sy < sh; sy++) {
+        const uint32_t *sr = src + (size_t)sy * sw; uint32_t *rp = row;
+        for (int x = 0; x < sw; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *rp++ = v; }
+        for (int r = 0; r < k; r++) {
+            int y = sy * k + r; uint32_t *d = dst + (size_t)y * dp; const uint32_t *b = bg + (size_t)y * dw;
+            memcpy(d, b, mx * 4); memcpy(d + mx, row, cw * 4); memcpy(d + mx + cw, b + mx + cw, (dw - mx - cw) * 4);
+        }
+    }
+    if (!direct) { for (int y = 0; y < f->h; y++) for (int x = 0; x < dw; x++) OSScreenPutPixelEx((OSScreenID)id, x, y, stage[y * dw + x]); }
+}
+static void wiiu_present(void) {
+    static uint32_t frame; static uint32_t t0;
+    SDL_SetRenderTarget(ren, scr[0]); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, px_top, 400 * 4);
+    SDL_SetRenderTarget(ren, scr[1]); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGBA32, px_bot, 320 * 4);
+    /* OSScreen may hand back the other half of its buffer after a flip: re-check where pixel (3,7) lives before writing */
+    Fb *fs[2] = { &fbtv, &fbdr }; static const int ids[2] = { SCREEN_TV, SCREEN_DRC };
+    for (int i = 0; i < 2; i++) {
+        Fb *f = fs[i]; if (f->ok) { OSScreenPutPixelEx((OSScreenID)ids[i], 3, 7, 0x6B7C8D00); if ((f->base[7 * f->pitch + 3] & 0xFFFFFF00u) != 0x6B7C8D00u) fb_find(ids[i], f); }
+    }
+    blit_scaled(&fbtv, SCREEN_TV, bg_tv, TV_MX, px_top, 400, 240, 3);
+    blit_scaled(&fbdr, SCREEN_DRC, bg_dr, DR_MX, px_bot, 320, 240, 2);
+    DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
+    OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC);
+    SDL_SetRenderTarget(ren, scr[0]); cur = 0;
+    uint32_t now = SDL_GetTicks(); if (now - t0 < 16) SDL_Delay(16 - (now - t0)); t0 = SDL_GetTicks(); frame++;
 }
 #endif
 
