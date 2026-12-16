@@ -62,7 +62,10 @@ static TTF_Font *font(float size) {
 #include <coreinit/screen.h>
 #include <coreinit/memdefaultheap.h>
 #include <coreinit/memheap.h>
-#include <coreinit/memframeheap.h>
+/* the frame-heap calls are bound by symbol name so the build does not depend on which header wut puts them in */
+extern void *wiiu_frm_alloc(void *heap, uint32_t size, int align) __asm__("MEMAllocFromFrmHeapEx");
+extern void wiiu_frm_free(void *heap, int mode) __asm__("MEMFreeToFrmHeap");
+#define WIIU_FRM_FREE_ALL 3
 #include <coreinit/cache.h>
 #include <coreinit/foreground.h>
 #include <proc_ui/procui.h>
@@ -235,7 +238,7 @@ bool plat_frame_begin(void) {
     for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
         if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
-        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; OSScreenEnableEx(SCREEN_TV, FALSE); OSScreenEnableEx(SCREEN_DRC, FALSE); OSScreenShutdown(); if (fg_used) MEMFreeToFrmHeap(MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG), MEM_FRM_HEAP_FREE_ALL); else { MEMFreeToDefaultHeap(fbtv.mem); MEMFreeToDefaultHeap(fbdr.mem); } fbtv.mem = fbdr.mem = NULL; fbtv.ok = fbdr.ok = false; ProcUIDrawDoneRelease(); continue; }
+        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; OSScreenEnableEx(SCREEN_TV, FALSE); OSScreenEnableEx(SCREEN_DRC, FALSE); OSScreenShutdown(); if (fg_used) wiiu_frm_free((void *)MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG), WIIU_FRM_FREE_ALL); else { MEMFreeToDefaultHeap(fbtv.mem); MEMFreeToDefaultHeap(fbdr.mem); } fbtv.mem = fbdr.mem = NULL; fbtv.ok = fbdr.ok = false; ProcUIDrawDoneRelease(); continue; }
         else if (ps == PROCUI_STATUS_IN_FOREGROUND) { if (ps_released) { ps_released = false; fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; bg_gen++; wiiu_video_init(); wlog("back in the foreground"); } break; }
         else break;
     }
@@ -662,8 +665,8 @@ static bool wiiu_video_init(void) {
     fbtv.size = OSScreenGetBufferSizeEx(SCREEN_TV); fbdr.size = OSScreenGetBufferSizeEx(SCREEN_DRC);
     /* The screen buffers live in the foreground bucket, like libwhb's console does: the system takes that memory back when the HOME menu opens (we free it
      * on release) and the HOME menu can then draw; we allocate it again when we get the foreground back. */
-    MEMHeapHandle fg = MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG);
-    fbtv.mem = fg ? MEMAllocFromFrmHeapEx(fg, fbtv.size, 0x100) : NULL; fbdr.mem = fg ? MEMAllocFromFrmHeapEx(fg, fbdr.size, 0x100) : NULL;
+    void *fg = (void *)MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG);
+    fbtv.mem = fg ? wiiu_frm_alloc(fg, fbtv.size, 0x100) : NULL; fbdr.mem = fg ? wiiu_frm_alloc(fg, fbdr.size, 0x100) : NULL;
     if (!fbtv.mem || !fbdr.mem) { wlog("foreground bucket too small: using the normal heap for the screens"); fg_used = false;
         if (!fbtv.mem && !fbdr.mem) { fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100); } }
     else fg_used = true;
