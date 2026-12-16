@@ -87,7 +87,22 @@ static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
 #define TV_MX 40    /* the top screen is shown 3x (1200x720) in the middle of the 1280x720 TV */
-static bool ps_released;
+static void wlog(const char *f, ...); static void fb_attach(int id, Fb *f); static bool ps_released, home_safe;
+/* Pressing HOME: the system takes back MEM1 and the foreground bucket, which OSScreen uses. Normal mode asks ProcUI to save/restore both while we are in the
+ * background (ProcUISetMEM1Storage / ProcUISetBucketStorage, buffers from the normal heap) so OSScreen can stay as it is and the HOME menu is drawn properly.
+ * Safe mode (used automatically after a crash during HOME, or if the buffers cannot be allocated) shuts OSScreen down on release and starts it again on return. */
+extern int wiiu_memb(int type, uint32_t *addr, uint32_t *size) __asm__("OSGetMemBound");
+extern int wiiu_fgb(uint32_t *addr, uint32_t *size) __asm__("OSGetForegroundBucket");
+static void home_setup(void) {
+    char hp[600]; snprintf(hp, sizeof hp, "%s/home_pending", savedir); FILE *f = fopen(hp, "rb");
+    if (f) { fclose(f); remove(hp); home_safe = true; plat_store_write("home_safe", "1", 1); wlog("the last HOME press crashed: using the safe HOME mode from now on"); }
+    else { char *d; size_t l; if (plat_store_read("home_safe", &d, &l)) { free(d); home_safe = true; wlog("safe HOME mode (home_safe file in the save folder)"); } }
+    if (home_safe) return;
+    uint32_t a1 = 0, s1 = 0, a2 = 0, s2 = 0; wiiu_memb(1, &a1, &s1); wiiu_fgb(&a2, &s2);
+    void *b1 = s1 ? MEMAllocFromDefaultHeapEx(s1, 0x1000) : NULL, *b2 = s2 ? MEMAllocFromDefaultHeapEx(s2, 0x1000) : NULL;
+    if (!b1 || !b2) { if (b1) MEMFreeToDefaultHeap(b1); if (b2) MEMFreeToDefaultHeap(b2); home_safe = true; wlog("no memory for the HOME storage (MEM1 %u, bucket %u): safe HOME mode", (unsigned)s1, (unsigned)s2); return; }
+    ProcUISetMEM1Storage(b1, s1); ProcUISetBucketStorage(b2, s2); wlog("HOME storage ready: MEM1 %u KB, foreground bucket %u KB", (unsigned)(s1 >> 10), (unsigned)(s2 >> 10));
+}
 static bool wiiu_video_init(void);
 static void wiiu_present(void); static uint64_t prof_flip, prof_find;
 #endif
@@ -191,6 +206,7 @@ bool plat_init(int argc, char **argv) {
     mkdir(savedir, 0777);
 #ifdef WIIU_DUAL
     if (!wiiu_video_init()) { wlog("OSScreen setup failed"); return false; }
+    home_setup();
 #endif
     if (script_s) {
         char *d = strdup(script_s); script = calloc(8192, sizeof(char *));
@@ -237,11 +253,16 @@ bool plat_frame_begin(void) {
     for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
         if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
-        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; ProcUIDrawDoneRelease(); continue; }
+        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) {
+            wlog("HOME: releasing the screen (%s mode)", home_safe ? "safe" : "normal"); ps_released = true;
+            if (home_safe) OSScreenShutdown();
+            else { char hp[600]; snprintf(hp, sizeof hp, "%s/home_pending", savedir); FILE *f = fopen(hp, "wb"); if (f) fclose(f); }   /* removed again on return: if it is still there next start, HOME crashed */
+            ProcUIDrawDoneRelease(); continue; }
         else if (ps == PROCUI_STATUS_IN_FOREGROUND) {
-            if (ps_released) {   /* OSScreen is not shut down or re-initialised (both left the HOME menu black / crashed): just point it at our buffers again */
+            if (ps_released) {
                 ps_released = false; bg_gen++;
-                OSScreenSetBufferEx(SCREEN_TV, fbtv.mem); OSScreenSetBufferEx(SCREEN_DRC, fbdr.mem); OSScreenEnableEx(SCREEN_TV, TRUE); OSScreenEnableEx(SCREEN_DRC, TRUE);
+                if (home_safe) { OSScreenInit(); fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr); }
+                else { char hp[600]; snprintf(hp, sizeof hp, "%s/home_pending", savedir); remove(hp); }
                 wlog("back in the foreground");
             }
             break; }
@@ -272,22 +293,35 @@ bool plat_frame_begin(void) {
     {   /* GamePad: buttons, left stick and the touch screen (calibrated to 854x480; the touch screen is drawn 2x at DR_MX) */
         VPADStatus vsb[8]; VPADReadError ve = VPAD_READ_SUCCESS;
         int ns = VPADRead(VPAD_CHAN_0, vsb, 8, &ve);   /* every sample since the last call (newest first): a short tap during a slow frame must not be lost */
-        static uint32_t pheld; static bool pth_; static int ptx, pty;   /* the last known GamePad state, reused on frames that bring no new sample */
+        static uint32_t pheld; static bool pth_; static int ptx, pty, cpx, cpy; static bool contact, have_pos, prov; static VPADTouchData cal_prov; bool cany = false;   /* the last known GamePad state, reused on frames that bring no new sample */
         if (ns > 0 && ve == VPAD_READ_SUCCESS) {
-            pad_seen = true; pheld = 0; pth_ = false;
+            pad_seen = true; pheld = 0; pth_ = false; cany = false;
             static const struct { uint32_t b, k; } VM[] = { {VPAD_BUTTON_A, K_A}, {VPAD_BUTTON_B, K_B}, {VPAD_BUTTON_X, K_X}, {VPAD_BUTTON_Y, K_Y}, {VPAD_BUTTON_L, K_L}, {VPAD_BUTTON_R, K_R},
                 {VPAD_BUTTON_PLUS, K_START}, {VPAD_BUTTON_MINUS, K_SELECT}, {VPAD_BUTTON_UP, K_UP}, {VPAD_BUTTON_DOWN, K_DOWN}, {VPAD_BUTTON_LEFT, K_LEFT}, {VPAD_BUTTON_RIGHT, K_RIGHT}, {VPAD_BUTTON_ZL, K_ZL}, {VPAD_BUTTON_ZR, K_ZR} };
             for (int n = ns - 1; n >= 0; n--) {
                 VPADStatus *v = &vsb[n];
                 for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (v->hold & VM[i].b) pheld |= VM[i].k;
                 if (v->leftStick.x < -0.5f) pheld |= K_LEFT; if (v->leftStick.x > 0.5f) pheld |= K_RIGHT; if (v->leftStick.y > 0.5f) pheld |= K_UP; if (v->leftStick.y < -0.5f) pheld |= K_DOWN;
-                const VPADTouchData *tp = (v->tpFiltered1.touched && v->tpFiltered1.validity == 0) ? &v->tpFiltered1 : &v->tpNormal;   /* the filtered sample jitters less */
-                if (tp->touched && tp->validity == 0) {   /* the first samples of a touch are often flagged invalid */
-                    VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, tp);
-                    { static int tlog; if (tlog < 60) { tlog++; wlog("touch raw %d,%d (%s) -> %d,%d", (int)tp->x, (int)tp->y, tp == &v->tpNormal ? "normal" : "filtered", (int)cal.x, (int)cal.y); } }
-                    float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
+                /* A touch is a contact that lasts from the first touched sample to the first untouched one. The position of the early samples of a contact is unreliable
+                 * (the panel flags them invalid), so a position is only taken from valid samples; a tap that ends before any valid sample falls back to what we saw. */
+                bool touched = v->tpNormal.touched || v->tpFiltered1.touched;
+                const VPADTouchData *tp = (v->tpFiltered1.touched && v->tpFiltered1.validity == 0) ? &v->tpFiltered1 : (v->tpNormal.touched && v->tpNormal.validity == 0) ? &v->tpNormal : NULL;
+                const VPADTouchData *rawp = v->tpNormal.touched ? &v->tpNormal : &v->tpFiltered1;
+                if (touched) {
+                    if (!contact) { contact = true; have_pos = false; prov = false; }
+                    VPADTouchData cal; bool got = false;
+                    if (tp) { VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, tp); got = true; have_pos = true; prov = false; }
+                    else if (!have_pos) { VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, rawp); got = true; prov = true; cal_prov = cal; }
+                    if (got) {
+                        { static int tlog; if (tlog < 40) { tlog++; wlog("touch %s %d,%d -> %d,%d", tp ? "valid" : "provisional", (int)(tp ? tp : rawp)->x, (int)(tp ? tp : rawp)->y, (int)cal.x, (int)cal.y); } }
+                        cpx = (int)cal.x; cpy = (int)cal.y;
+                    }
+                    if (have_pos || prov) { cany = true; }
+                } else if (contact) { contact = false; if (!have_pos && prov) cany = true; have_pos = false; prov = false; }
+                if (cany) {
+                    float lx = ((float)cpx - DR_MX) / 2.0f, ly = (float)cpy / 2.0f;
                     if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { pth_ = true; ptx = (int)lx; pty = (int)ly; }
-                    else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) pheld |= PADB[b].k; }   /* side touch buttons */
+                    else { int b = pad_btn(cpx, cpy); if (b >= 0) pheld |= PADB[b].k; }   /* side touch buttons */
                 }
             }
         }
@@ -374,28 +408,28 @@ const Input *plat_input(void) { return &in; }
 #ifdef WIIU_DUAL
 /* ---- own software rasterizer (the Wii U has no fast path through SDL's software renderer: thousands of tiny fill calls per frame were ~200 ms).
  * Pixels are 4 bytes R,G,B,A in memory (the same layout OSScreen wants); targets are plain buffers (the two 3DS screens, or the OSScreen buffers themselves). */
-static uint32_t cur_col = 0xFFFFFFFFu;
-#define SDL_SetRenderDrawColor(R, r, g, b, a) (cur_col = ((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
+static uint32_t cur_col = 0xFFFFFFFFu, c_w, c_s1, c_s2, c_ia, c_am; static unsigned c_a;   /* current colour and what the fill loops derive from it */
+static void set_col(unsigned r, unsigned g, unsigned b, unsigned a) {
+    cur_col = (r << 24) | (g << 16) | (b << 8) | a; c_a = a;
+    uint8_t k[4] = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 }; memcpy(&c_w, k, 4);
+    uint8_t m[4] = { 0, 0, 0, 255 }; memcpy(&c_am, m, 4);
+    unsigned a1 = a + (a >> 7); c_ia = 256 - a1; c_s1 = (c_w & 0x00FF00FFu) * a1; c_s2 = ((c_w >> 8) & 0x00FF00FFu) * a1;
+}
+#define SDL_SetRenderDrawColor(R, r, g, b, a) set_col((r), (g), (b), (a))
 #define SDL_RenderFillRectF(R, q) sw_fill(q)
 #define ren 0
 static int rnd(float v) { return (int)floorf(v + 0.5f); }
-static void sw_fill_i(const SDL_FRect *q) {
-    Surf *s = tgt; if (!s) return; int x0 = rnd(q->x), y0 = rnd(q->y), x1 = rnd(q->x + q->w), y1 = rnd(q->y + q->h);
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > s->w) x1 = s->w; if (y1 > s->h) y1 = s->h; if (x0 >= x1 || y0 >= y1) return;
-    unsigned a = cur_col & 255, r = cur_col >> 24, g = (cur_col >> 16) & 255, b = (cur_col >> 8) & 255; if (!a) return;
-    if (a == 255) {
-        uint8_t k[4] = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 }; uint32_t w; memcpy(&w, k, 4);
-        for (int y = y0; y < y1; y++) { uint32_t *p = (uint32_t *)(s->px + (size_t)y * s->pitch) + x0; for (int x = x0; x < x1; x++) *p++ = w; }
-    } else {
-        /* two channels per 32-bit operation: lanes 0/2 and 1/3 of the word are blended together (works the same on either byte order) */
-        int a1 = a + (a >> 7), ia = 256 - a1; uint32_t sw_; { uint8_t k[4] = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 }; memcpy(&sw_, k, 4); }
-        uint32_t amask; { uint8_t k[4] = { 0, 0, 0, 255 }; memcpy(&amask, k, 4); }
-        uint32_t s1 = (sw_ & 0x00FF00FFu) * a1, s2 = ((sw_ >> 8) & 0x00FF00FFu) * a1;
+/* fill the integer rectangle [x0,x1) x [y0,y1) with the current colour (clipped to the target) */
+static inline void fill_ints(int x0, int y0, int x1, int y1) {
+    Surf *s = tgt; if (!s) return; if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > s->w) x1 = s->w; if (y1 > s->h) y1 = s->h; if (x0 >= x1 || y0 >= y1 || !c_a) return;
+    if (c_a == 255) {
+        for (int y = y0; y < y1; y++) { uint32_t *p = (uint32_t *)(s->px + (size_t)y * s->pitch) + x0; for (int x = x0; x < x1; x++) *p++ = c_w; }
+    } else {   /* two channels per 32-bit operation: lanes 0/2 and 1/3 of the word are blended together (works the same on either byte order) */
         for (int y = y0; y < y1; y++) { uint32_t *d = (uint32_t *)(s->px + (size_t)y * s->pitch) + x0;
-            for (int x = x0; x < x1; x++, d++) { uint32_t v = *d; uint32_t r1 = ((s1 + (v & 0x00FF00FFu) * ia) >> 8) & 0x00FF00FFu, r2 = (s2 + ((v >> 8) & 0x00FF00FFu) * ia) & 0xFF00FF00u; *d = r1 | r2 | amask; } }
+            for (int x = x0; x < x1; x++, d++) { uint32_t v = *d; uint32_t r1 = ((c_s1 + (v & 0x00FF00FFu) * c_ia) >> 8) & 0x00FF00FFu, r2 = (c_s2 + ((v >> 8) & 0x00FF00FFu) * c_ia) & 0xFF00FF00u; *d = r1 | r2 | c_am; } }
     }
 }
-static void sw_fill(const SDL_FRect *q) { uint64_t t = SDL_GetPerformanceCounter(); sw_fill_i(q); prof_fill += SDL_GetPerformanceCounter() - t; }
+static void sw_fill(const SDL_FRect *q) { uint64_t t = SDL_GetPerformanceCounter(); fill_ints(rnd(q->x), rnd(q->y), rnd(q->x + q->w), rnd(q->y + q->h)); prof_fill += SDL_GetPerformanceCounter() - t; }
 /* bilinear sample of the source window (sx,sy,sw,sh) at 24.8 fixed-point (u,v) */
 static inline void samp(const Img *im, int sx, int sy, int sw, int sh, int u, int v, unsigned out[4]) {
     int ix = u >> 8, iy = v >> 8, fx = u & 255, fy = v & 255, ix1 = ix + 1, iy1 = iy + 1;
@@ -515,6 +549,29 @@ void plat_rect_grad(float x, float y, float w, float h, uint32_t t, uint32_t b) 
         plat_rect(x, y + i, w, 1, RGBA(ch[0], ch[1], ch[2], ch[3]));
     }
 }
+#ifdef WIIU_DUAL
+void plat_circle(float cx, float cy, float r, uint32_t c) { SKIPDRAW
+    setc(c); uint64_t t = SDL_GetPerformanceCounter();
+    for (float y = -r; y <= r; y += 1) { float hw = sqrtf(fmaxf(0, r * r - y * y)); int yy = rnd(cy + y); fill_ints(rnd(cx - hw), yy, rnd(cx + hw), yy + 1); }
+    prof_fill += SDL_GetPerformanceCounter() - t;
+}
+void plat_ring(float cx, float cy, float r, float th, uint32_t c) { SKIPDRAW   /* annulus between r-th and r, one or two spans per row */
+    setc(c); uint64_t t = SDL_GetPerformanceCounter(); float ri = r - th; if (ri < 0) ri = 0;
+    for (float y = -r; y <= r; y += 1) {
+        float ho = sqrtf(fmaxf(0, r * r - y * y)); int yy = rnd(cy + y);
+        if (fabsf(y) < ri) { float hi = sqrtf(fmaxf(0, ri * ri - y * y)); fill_ints(rnd(cx - ho), yy, rnd(cx - hi), yy + 1); fill_ints(rnd(cx + hi), yy, rnd(cx + ho), yy + 1); }
+        else fill_ints(rnd(cx - ho), yy, rnd(cx + ho), yy + 1);
+    }
+    prof_fill += SDL_GetPerformanceCounter() - t;
+}
+void plat_line(float x0, float y0, float x1, float y1, float th, uint32_t c) { SKIPDRAW
+    setc(c); uint64_t t = SDL_GetPerformanceCounter(); float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy);
+    if (fabsf(dx) < 0.01f || fabsf(dy) < 0.01f) {   /* straight horizontal / vertical: one rectangle */
+        float lx = fminf(x0, x1) - th / 2, ly = fminf(y0, y1) - th / 2; fill_ints(rnd(lx), rnd(ly), rnd(lx + fabsf(dx) + th), rnd(ly + fabsf(dy) + th));
+    } else { int n = (int)L + 1; for (int i = 0; i <= n; i++) { float f = (float)i / n; float sx = x0 + dx * f - th / 2, sy = y0 + dy * f - th / 2; fill_ints(rnd(sx), rnd(sy), rnd(sx + th), rnd(sy + th)); } }
+    prof_fill += SDL_GetPerformanceCounter() - t;
+}
+#else
 void plat_circle(float cx, float cy, float r, uint32_t c) { SKIPDRAW
     setc(c);
     for (float y = -r; y <= r; y += 1) { float hw = sqrtf(fmaxf(0, r * r - y * y)); SDL_FRect q = { cx - hw, cy + y, hw * 2, 1 }; SDL_RenderFillRectF(ren, &q); }
@@ -527,6 +584,7 @@ void plat_line(float x0, float y0, float x1, float y1, float th, uint32_t c) { S
     setc(c); float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy); int n = (int)L + 1;
     for (int i = 0; i <= n; i++) { float f = (float)i / n; SDL_FRect q = { x0 + dx * f - th / 2, y0 + dy * f - th / 2, th, th }; SDL_RenderFillRectF(ren, &q); }
 }
+#endif
 void plat_rrect(float x, float y, float w, float h, float r, uint32_t c) { SKIPDRAW
     if (r > h / 2) r = h / 2; if (r > w / 2) r = w / 2; setc(c);
     for (int i = 0; i < (int)ceilf(r); i++) {
