@@ -68,7 +68,6 @@ static TTF_Font *font(float size) {
 #include <coreinit/cache.h>
 #include <coreinit/foreground.h>
 #include <proc_ui/procui.h>
-#include <proc_ui/memory.h>
 #include <vpad/input.h>
 #endif
 /* Layout on the 1280x720 picture (the GamePad shows a copy of it): the 3DS top screen on the left at 1.7x, the touch screen on the right at 1.7x. */
@@ -88,21 +87,22 @@ static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
 #define TV_MX 40    /* the top screen is shown 3x (1200x720) in the middle of the 1280x720 TV */
-static void wlog(const char *f, ...); static void fb_attach(int id, Fb *f); static bool ps_released, home_safe;
-/* Pressing HOME: the system takes back MEM1 and the foreground bucket, which OSScreen uses. Normal mode asks ProcUI to save/restore both while we are in the
- * background (ProcUISetMEM1Storage / ProcUISetBucketStorage, buffers from the normal heap) so OSScreen can stay as it is and the HOME menu is drawn properly.
- * Safe mode (used automatically after a crash during HOME, or if the buffers cannot be allocated) shuts OSScreen down on release and starts it again on return. */
-extern int wiiu_memb(int type, uint32_t *addr, uint32_t *size) __asm__("OSGetMemBound");
-extern int wiiu_fgb(uint32_t *addr, uint32_t *size) __asm__("OSGetForegroundBucket");
+static void wlog(const char *f, ...); static void fb_attach(int id, Fb *f); static bool ps_released;
+/* Pressing HOME: OSScreen has to be shut down before the screen is released (without that the console crashes), and started again on return. Afterwards the HOME menu
+ * was drawn black, so there are two levels, tried in this order. If the app crashes while HOME is handled (a "home_try" marker is left behind), the next start
+ * moves on to the next level and remembers it (home_level file in the save folder):
+ *   1  OSScreenShutdown, then switch the TV and GamePad outputs back on through GX2 so the HOME menu can draw
+ *   2  OSScreenShutdown only (HOME menu works but can be invisible) */
+extern void wiiu_gx2init(void *attr) __asm__("GX2Init");
+extern void wiiu_gx2shutdown(void) __asm__("GX2Shutdown");
+extern void wiiu_gx2tv(int on) __asm__("GX2SetTVEnable");
+extern void wiiu_gx2drc(int on) __asm__("GX2SetDRCEnable");
+static int home_level = 1;
 static void home_setup(void) {
-    char hp[600]; snprintf(hp, sizeof hp, "%s/home_pending", savedir); FILE *f = fopen(hp, "rb");
-    if (f) { fclose(f); remove(hp); home_safe = true; plat_store_write("home_safe", "1", 1); wlog("the last HOME press crashed: using the safe HOME mode from now on"); }
-    else { char *d; size_t l; if (plat_store_read("home_safe", &d, &l)) { free(d); home_safe = true; wlog("safe HOME mode (home_safe file in the save folder)"); } }
-    if (home_safe) return;
-    uint32_t a1 = 0, s1 = 0, a2 = 0, s2 = 0; wiiu_memb(1, &a1, &s1); wiiu_fgb(&a2, &s2);
-    void *b1 = s1 ? MEMAllocFromDefaultHeapEx(s1, 0x1000) : NULL, *b2 = s2 ? MEMAllocFromDefaultHeapEx(s2, 0x1000) : NULL;
-    if (!b1 || !b2) { if (b1) MEMFreeToDefaultHeap(b1); if (b2) MEMFreeToDefaultHeap(b2); home_safe = true; wlog("no memory for the HOME storage (MEM1 %u, bucket %u): safe HOME mode", (unsigned)s1, (unsigned)s2); return; }
-    ProcUISetMEM1Storage(b1, s1); ProcUISetBucketStorage(b2, s2); wlog("HOME storage ready: MEM1 %u KB, foreground bucket %u KB", (unsigned)(s1 >> 10), (unsigned)(s2 >> 10));
+    char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); FILE *f = fopen(hp, "rb");
+    char *d; size_t l; if (plat_store_read("home_level", &d, &l)) { if (l > 0 && d[0] >= '1' && d[0] <= '2') home_level = d[0] - '0'; free(d); }
+    if (f) { fclose(f); remove(hp); if (home_level < 2) home_level++; char v[2] = { (char)('0' + home_level), 0 }; plat_store_write("home_level", v, 1); wlog("HOME crashed last time: now using HOME level %d", home_level); }
+    else wlog("HOME level %d", home_level);
 }
 static bool wiiu_video_init(void);
 static void wiiu_present(void); static uint64_t prof_flip, prof_find;
@@ -255,15 +255,16 @@ bool plat_frame_begin(void) {
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
         if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
         else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) {
-            wlog("HOME: releasing the screen (%s mode)", home_safe ? "safe" : "normal"); ps_released = true;
-            if (home_safe) OSScreenShutdown();
-            else { char hp[600]; snprintf(hp, sizeof hp, "%s/home_pending", savedir); FILE *f = fopen(hp, "wb"); if (f) fclose(f); }   /* removed again on return: if it is still there next start, HOME crashed */
+            wlog("HOME: releasing the screen (level %d)", home_level); ps_released = true;
+            { char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); FILE *f = fopen(hp, "wb"); if (f) fclose(f); }   /* removed again on return: if it is still there at the next start, HOME crashed */
+            OSScreenShutdown();
+            if (home_level == 1) { wiiu_gx2init(NULL); wiiu_gx2tv(1); wiiu_gx2drc(1); wiiu_gx2shutdown(); }
             ProcUIDrawDoneRelease(); continue; }
         else if (ps == PROCUI_STATUS_IN_FOREGROUND) {
             if (ps_released) {
                 ps_released = false; bg_gen++;
-                if (home_safe) { OSScreenInit(); fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr); }
-                else { char hp[600]; snprintf(hp, sizeof hp, "%s/home_pending", savedir); remove(hp); }
+                OSScreenInit(); fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr);
+                { char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); remove(hp); }
                 wlog("back in the foreground");
             }
             break; }
@@ -326,6 +327,9 @@ bool plat_frame_begin(void) {
                 }
             }
         }
+        /* The resistive panel jitters by several pixels while a finger rests on it, which the 3DS-tuned menus read as a drag (more than 8 px) and drop the tap.
+         * So a contact keeps reporting where it started until the finger really moves (more than 10 logical px). */
+        { static int ax, ay; static bool had; if (pth_) { if (!had || !pth) { ax = ptx; ay = pty; } else if (abs(ptx - ax) > 10 || abs(pty - ay) > 10) { ax = ptx; ay = pty; } ptx = ax; pty = ay; had = true; } else had = false; }
         held |= pheld; if (pth_) { th = true; tx = ptx; ty = pty; }
     }
 #else
@@ -606,15 +610,53 @@ void plat_rrect_line(float x, float y, float w, float h, float r, uint32_t c) { 
 /* ---- text (cached white renders as RGBA images, tinted at draw) */
 #define TC 256
 static struct { char *s; int size; Img im; } tc[TC]; static int tcn;
+/* Rendering a whole string with TTF costs tens of milliseconds on the Wii U's CPU, which showed up as the game freezing for a moment whenever a new number or text
+ * appeared (the timer, the score...). So every glyph is rendered once (about a millisecond) and strings are put together from the cached glyphs. */
+#define GH 4096
+static struct { int size; uint32_t cp; bool used; uint8_t *px; int w, h, ox, adv; } gh[GH]; static int ghn;
+static int glyph_get(TTF_Font *f, int sz, uint32_t cp) {
+    unsigned i = (cp * 2654435761u + (unsigned)sz * 40503u) % GH;
+    for (int n = 0; n < GH; n++, i = (i + 1) % GH) { if (!gh[i].used) break; if (gh[i].cp == cp && gh[i].size == sz) return (int)i; }
+    if (ghn > GH * 3 / 4) { for (int k = 0; k < GH; k++) { free(gh[k].px); } memset(gh, 0, sizeof gh); ghn = 0; i = (cp * 2654435761u + (unsigned)sz * 40503u) % GH; }
+    gh[i].used = true; gh[i].cp = cp; gh[i].size = sz; ghn++;
+    int minx = 0, maxx = 0, miny = 0, maxy = 0, adv = 0; TTF_GlyphMetrics(f, (Uint16)cp, &minx, &maxx, &miny, &maxy, &adv); gh[i].adv = adv;
+    SDL_Color w = { 255, 255, 255, 255 }; SDL_Surface *sf = cp <= 0xFFFF ? TTF_RenderGlyph_Blended(f, (Uint16)cp, w) : NULL;
+    if (sf) {
+        SDL_Surface *c = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(sf);
+        int cl = c->w, cr = -1; for (int y = 0; y < c->h; y++) { const uint8_t *r = (const uint8_t *)c->pixels + (size_t)y * c->pitch; for (int x = 0; x < c->w; x++) if (r[x * 4 + 3]) { if (x < cl) cl = x; if (x > cr) cr = x; } }
+        if (cr >= cl) {   /* ink found: keep the whole glyph row-by-row, positioned so its ink starts where the metrics say it does (independent of how this SDL_ttf lays out glyph surfaces) */
+            gh[i].w = c->w; gh[i].h = c->h; gh[i].px = malloc((size_t)c->w * c->h * 4); gh[i].ox = minx - cl;
+            for (int y = 0; y < c->h; y++) memcpy(gh[i].px + (size_t)y * c->w * 4, (uint8_t *)c->pixels + (size_t)y * c->pitch, (size_t)c->w * 4);
+        }
+        SDL_FreeSurface(c);
+    }
+    return (int)i;
+}
 static int tc_get(float size, const char *s) {
     int sz = (int)(size * 10);
     for (int i = 0; i < TC; i++) if (tc[i].s && tc[i].size == sz && !strcmp(tc[i].s, s)) return i;
     uint64_t tm0 = SDL_GetPerformanceCounter(); int i = tcn++ % TC; if (tc[i].s) { free(tc[i].s); free(tc[i].im.px); tc[i].s = NULL; }
-    TTF_Font *f = font(size); SDL_Color w = { 255, 255, 255, 255 };
-    SDL_Surface *sf = TTF_RenderUTF8_Blended(f, *s ? s : " ", w); SDL_Surface *c = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(sf);
-    tc[i].im.w = c->w; tc[i].im.h = c->h; tc[i].im.px = malloc((size_t)c->w * c->h * 4);
-    for (int y = 0; y < c->h; y++) memcpy(tc[i].im.px + (size_t)y * c->w * 4, (uint8_t *)c->pixels + (size_t)y * c->pitch, (size_t)c->w * 4);
-    tc[i].s = strdup(s); tc[i].size = sz; SDL_FreeSurface(c); prof_text += SDL_GetPerformanceCounter() - tm0;
+    TTF_Font *f = font(size); int fh = TTF_FontHeight(f);
+    uint32_t cps[256]; int n = 0;   /* UTF-8 -> code points */
+    for (const unsigned char *u = (const unsigned char *)s; *u && n < 255;) {
+        uint32_t cp; if (*u < 0x80) { cp = *u++; } else if ((*u >> 5) == 6 && u[1]) { cp = ((*u & 31) << 6) | (u[1] & 63); u += 2; } else if ((*u >> 4) == 14 && u[1] && u[2]) { cp = ((*u & 15) << 12) | ((u[1] & 63) << 6) | (u[2] & 63); u += 3; } else { cp = '?'; u++; }
+        cps[n++] = cp;
+    }
+    int gi[256], pen = 0, wmax = 1;
+    for (int k = 0; k < n; k++) { gi[k] = glyph_get(f, sz, cps[k]); int ext = pen + gh[gi[k]].ox + gh[gi[k]].w; if (ext > wmax) wmax = ext; pen += gh[gi[k]].adv; if (pen > wmax) wmax = pen; }
+    for (int k = 0; k < n; k++) gi[k] = glyph_get(f, sz, cps[k]);   /* the table may have been flushed while filling: look everything up again */
+    pen = 0; wmax = 1; for (int k = 0; k < n; k++) { int ext = pen + gh[gi[k]].ox + gh[gi[k]].w; if (gh[gi[k]].px && ext > wmax) wmax = ext; pen += gh[gi[k]].adv; if (pen > wmax) wmax = pen; }
+    tc[i].im.w = wmax; tc[i].im.h = fh; tc[i].im.px = calloc((size_t)wmax * fh, 4);
+    pen = 0;
+    for (int k = 0; k < n; k++) {
+        int g = gi[k];
+        if (gh[g].px) for (int y = 0; y < gh[g].h && y < fh; y++) for (int x = 0; x < gh[g].w; x++) {
+            int dx = pen + gh[g].ox + x; if (dx < 0 || dx >= wmax) continue; const uint8_t *sp = gh[g].px + ((size_t)y * gh[g].w + x) * 4; uint8_t *dp = tc[i].im.px + ((size_t)y * wmax + dx) * 4;
+            if (sp[3] > dp[3]) { dp[0] = dp[1] = dp[2] = 255; dp[3] = sp[3]; }
+        }
+        pen += gh[g].adv;
+    }
+    tc[i].s = strdup(s); tc[i].size = sz; prof_text += SDL_GetPerformanceCounter() - tm0;
     return i;
 }
 float plat_text_w(float size, const char *s) { if (!*s) return 0; int w, h; TTF_SizeUTF8(font(size), s, &w, &h); return (float)w; }
