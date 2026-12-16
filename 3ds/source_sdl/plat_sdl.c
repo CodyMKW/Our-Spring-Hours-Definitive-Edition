@@ -215,6 +215,17 @@ static void save_shot(const char *path) {
 #endif
 static bool shot_pending; static char shot_name[256];
 
+#ifdef WIIU_DUAL
+/* Touch buttons in the GamePad's side margins (the 2x touch screen leaves 107 px on each side): L Y B - on the left, R X A + on the right */
+static const struct { int x; int y; uint32_t k; const char *big, *cap; } PADB[8] = {
+    { 8, 22, K_L, "L", "Shoulder" }, { 8, 134, K_Y, "Y", "Action" }, { 8, 246, K_B, "B", "Back" }, { 8, 358, K_SELECT, "-", "Select" },
+    { 755, 22, K_R, "R", "Shoulder" }, { 755, 134, K_X, "X", "Action" }, { 755, 246, K_A, "A", "OK" }, { 755, 358, K_START, "+", "Start" } };
+static int pad_btn(int x, int y) {
+    if (x >= DR_MX && x < DR_MX + 640) return -1;
+    for (int i = 0; i < 8; i++) if (x >= PADB[i].x - 6 && x < PADB[i].x + 97 && y >= PADB[i].y - 6 && y < PADB[i].y + 106) return i;
+    return -1;
+}
+#endif
 bool plat_frame_begin(void) {
     uint32_t prevh = in.held; bool pth = in.touch_held;
 #ifdef WIIU_DUAL
@@ -259,6 +270,7 @@ bool plat_frame_begin(void) {
                 VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &vs.tpNormal);
                 float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
                 if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
+                else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) held |= PADB[b].k; }   /* side touch buttons */
             }
         }
     }
@@ -617,14 +629,13 @@ static void chrome_build(void) {
     for (int i = 0; i < 9; i++) { float y = 40 + i * 82; plat_circle(i % 2 ? 14 : 1266, y, 22 + (i % 3) * 6, RGBA(255, 255, 255, 60)); plat_circle(i % 2 ? 30 : 1250, y + 40, 10, RGBA(255, 255, 255, 40)); }
     /* GamePad */
     tgt = &bg_pad; plat_rect_grad(0, 0, 854, 480, RGB(255, 200, 222), RGB(150, 100, 190));
-    plat_rrect(0, 0, 107, 480, 0, RGBA(60, 28, 84, 70)); plat_rrect(747, 0, 107, 480, 0, RGBA(60, 28, 84, 70));
-    if (logo) plat_img_draw(logo, 8, 8, 0.40f, 0.40f, 0, RGB(255, 255, 255));
-    plat_text(53, 114, 15, RGB(255, 255, 255), T_CENTER | T_SHADOW, "Blossom Drop"); plat_text(53, 134, 11, RGB(255, 240, 248), T_CENTER, "Wii U Edition");
-    chrome_draw_status(10, 330, false);
-    plat_text(53, 400, 11, RGB(255, 240, 248), T_CENTER, "TOUCH SCREEN"); plat_text(53, 414, 10, RGB(255, 240, 248), T_CENTER, "tap to play >");
-    static const char *H[] = { "D-pad", "Move", "A  B", "Select / Back", "X  Y", "Actions", "L  R", "Shoulders", "+  -", "Start / Select" };
-    for (int i = 0; i < 5; i++) { plat_text(854 - 53, 50 + i * 62, 14, RGB(255, 255, 255), T_CENTER | T_SHADOW, H[i * 2]); plat_text(854 - 53, 70 + i * 62, 10, RGB(255, 240, 248), T_CENTER, H[i * 2 + 1]); }
-    plat_text(854 - 53, 440, 10, RGB(255, 240, 248), T_CENTER, "ZL+ZR: TV layout");
+    /* the side margins continue the touch screen's own gradient so the whole GamePad reads as one surface */
+    plat_rect_grad(0, 0, 107, 480, RGB(78, 42, 92), RGB(34, 18, 52)); plat_rect_grad(747, 0, 107, 480, RGB(78, 42, 92), RGB(34, 18, 52));
+    for (int i = 0; i < 8; i++) {
+        int x = PADB[i].x, y = PADB[i].y;
+        plat_rrect(x, y, 91, 100, 18, RGBA(255, 255, 255, 34)); plat_rrect_line(x, y, 91, 100, 18, RGB(255, 170, 205));
+        plat_text(x + 45, y + 22, 40, RGB(255, 255, 255), T_CENTER | T_SHADOW, PADB[i].big); plat_text(x + 45, y + 74, 12, RGB(255, 225, 240), T_CENTER, PADB[i].cap);
+    }
     tgt = &scr[0]; cur = 0; bg_sig = (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen;
 }
 static void fb_backdrops(void) {
@@ -686,7 +697,8 @@ static void wiiu_present(void) {
                 scale_into(&d, 26, 110, &scr[0], 2); scale_into(&d, 900, 140, &scr[1], 1);
             }
         } else {
-            Rc cv[1] = { { DR_MX, 0, DR_MX + 640, 480 } }; bg_copy(&d, &bg_pad, cv, 1); tgt = &d; petals(854, 480, RGBA(255, 255, 255, 110));
+            Rc cv[1] = { { DR_MX, 0, DR_MX + 640, 480 } }; bg_copy(&d, &bg_pad, cv, 1); tgt = &d;
+            for (int b = 0; b < 8; b++) if (in.held & PADB[b].k) plat_rrect(PADB[b].x, PADB[b].y, 91, 100, 18, RGBA(255, 170, 205, 150));   /* pressed */
             scale_into(&d, DR_MX, 0, &scr[1], 2);
         }
         if (!f->ok) for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) OSScreenPutPixelEx((OSScreenID)ids[i], x, y, stage[y * f->w + x]);
