@@ -77,14 +77,14 @@ static SDL_GameController *pads[8]; static int npads; static SDL_AudioDeviceID a
 static float finger_x, finger_y; static bool finger_down;
 #ifdef WIIU_DUAL
 /* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
-typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; } Fb;
+typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; uint32_t *cand[2]; unsigned gen[2]; int nc; } Fb;   /* cand: the (up to) two buffer halves OSScreen alternates between; gen: which backdrop version each half holds */
 static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
 #define TV_MX 40    /* the top screen is shown 3x (1200x720) in the middle of the 1280x720 TV */
 static bool ps_released;
 static bool wiiu_video_init(void);
-static void wiiu_present(void);
+static void wiiu_present(void); static uint64_t prof_flip, prof_find;
 #endif
 #if defined(__WIIU__) && !defined(WIIU_DUAL)
 static void wiiu_compose(void);
@@ -259,18 +259,22 @@ bool plat_frame_begin(void) {
     }
 #ifdef WIIU_DUAL
     {   /* GamePad: buttons, left stick and the touch screen (calibrated to 854x480; the touch screen is drawn 2x at DR_MX) */
-        VPADStatus vs; VPADReadError ve = VPAD_READ_SUCCESS;
-        if (VPADRead(VPAD_CHAN_0, &vs, 1, &ve) > 0 && ve == VPAD_READ_SUCCESS) {
+        VPADStatus vsb[8]; VPADReadError ve = VPAD_READ_SUCCESS;
+        int ns = VPADRead(VPAD_CHAN_0, vsb, 8, &ve);   /* every sample since the last call: a short tap during a slow frame must not be lost */
+        if (ns > 0 && ve == VPAD_READ_SUCCESS) {
             pad_seen = true;
             static const struct { uint32_t b, k; } VM[] = { {VPAD_BUTTON_A, K_A}, {VPAD_BUTTON_B, K_B}, {VPAD_BUTTON_X, K_X}, {VPAD_BUTTON_Y, K_Y}, {VPAD_BUTTON_L, K_L}, {VPAD_BUTTON_R, K_R},
                 {VPAD_BUTTON_PLUS, K_START}, {VPAD_BUTTON_MINUS, K_SELECT}, {VPAD_BUTTON_UP, K_UP}, {VPAD_BUTTON_DOWN, K_DOWN}, {VPAD_BUTTON_LEFT, K_LEFT}, {VPAD_BUTTON_RIGHT, K_RIGHT}, {VPAD_BUTTON_ZL, K_ZL}, {VPAD_BUTTON_ZR, K_ZR} };
-            for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (vs.hold & VM[i].b) held |= VM[i].k;
-            if (vs.leftStick.x < -0.5f) held |= K_LEFT; if (vs.leftStick.x > 0.5f) held |= K_RIGHT; if (vs.leftStick.y > 0.5f) held |= K_UP; if (vs.leftStick.y < -0.5f) held |= K_DOWN;
-            if (vs.tpNormal.touched) {
-                VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &vs.tpNormal);
-                float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
-                if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
-                else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) held |= PADB[b].k; }   /* side touch buttons */
+            for (int n = 0; n < ns; n++) {
+                VPADStatus *v = &vsb[n];
+                for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (v->hold & VM[i].b) held |= VM[i].k;
+                if (v->leftStick.x < -0.5f) held |= K_LEFT; if (v->leftStick.x > 0.5f) held |= K_RIGHT; if (v->leftStick.y > 0.5f) held |= K_UP; if (v->leftStick.y < -0.5f) held |= K_DOWN;
+                if (v->tpNormal.touched) {
+                    VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &v->tpNormal);
+                    float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
+                    if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
+                    else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) held |= PADB[b].k; }   /* side touch buttons */
+                }
             }
         }
     }
@@ -325,7 +329,7 @@ void plat_frame_end(void) {
           if (behind > 8 && skip_run < 3) { skip_now = true; skip_run++; }
           else { skip_now = false; skip_run = 0; if (behind < -1) SDL_Delay((Uint32)(-behind)); }
       }
-      if (++n % 300 == 0) { double f = 1000.0 / SDL_GetPerformanceFrequency(); wlog("perf: present %.1f ms avg, drawn %llu / skipped %llu of last frames", tp * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped); tp = drawn = skipped = 0; } }
+      if (++n % 300 == 0) { double f = 1000.0 / SDL_GetPerformanceFrequency(); wlog("perf: present %.1f ms avg (flip %.1f, buffer search %.1f), drawn %llu / skipped %llu of last frames", tp * f / (drawn ? drawn : 1), prof_flip * f / (drawn ? drawn : 1), prof_find * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped); tp = drawn = skipped = 0; prof_flip = prof_find = 0; } }
     return;
 #else
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
@@ -592,7 +596,9 @@ static bool fb_find(int id, Fb *f) {
     size_t d = b - a + 97; if (d % 5) return false;
     int pitch = (int)(d / 5); if (pitch < f->w || pitch > f->w + 1024 || a < (size_t)(2 * pitch + 100)) return false;
     size_t off = a - (size_t)(2 * pitch + 100); if (off + (size_t)pitch * f->h > nw) return false;
-    f->base = m + off; f->pitch = pitch; f->ok = true; return true;
+    f->base = m + off; f->pitch = pitch; f->ok = true;
+    { int k = 0; for (; k < f->nc; k++) if (f->cand[k] == f->base) break; if (k == f->nc && f->nc < 2) { f->cand[f->nc] = f->base; f->gen[f->nc] = 0; f->nc++; } }
+    return true;
 }
 static void fb_attach(int id, Fb *f) {
     OSScreenSetBufferEx((OSScreenID)id, f->mem); OSScreenEnableEx((OSScreenID)id, TRUE);
@@ -602,7 +608,7 @@ static void fb_attach(int id, Fb *f) {
  *   Console layout (default): TV = a framed 2x top screen on the left, the touch screen mirrored beside it for anyone watching, a status panel, header and footer.
  *   Theater layout (ZL+ZR toggles): TV = the top screen at 3x, full height.
  *   GamePad: the touch screen at 2x in the middle, title/status on the left, controls on the right.  Petals drift over the chrome on both. */
-static Surf bg_con, bg_thr, bg_pad; static int tv_layout, bg_sig = -1;
+static Surf bg_con, bg_thr, bg_pad; static int tv_layout, bg_sig = -1; static unsigned bg_gen = 1;   /* bg_gen: bumped whenever a backdrop changes, so a static one is copied only once per buffer half */
 typedef struct { float x, y, v, ph, s; } Petal; static Petal pet[16];
 static void chrome_draw_status(float x, float y, bool tv) {
     int on = net_state > 0;
@@ -636,7 +642,7 @@ static void chrome_build(void) {
         plat_rrect(x, y, 91, 100, 18, RGBA(255, 255, 255, 34)); plat_rrect_line(x, y, 91, 100, 18, RGB(255, 170, 205));
         plat_text(x + 45, y + 22, 40, RGB(255, 255, 255), T_CENTER | T_SHADOW, PADB[i].big); plat_text(x + 45, y + 74, 12, RGB(255, 225, 240), T_CENTER, PADB[i].cap);
     }
-    tgt = &scr[0]; cur = 0; bg_sig = (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen;
+    bg_gen++; tgt = &scr[0]; cur = 0; bg_sig = (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen;
 }
 static void fb_backdrops(void) {
     bg_con = (Surf){ calloc(1280 * 720, 4), 1280, 720, 1280 * 4 }; bg_thr = (Surf){ calloc(1280 * 720, 4), 1280, 720, 1280 * 4 }; bg_pad = (Surf){ calloc(854 * 480, 4), 854, 480, 854 * 4 };
@@ -674,37 +680,51 @@ static void bg_copy(Surf *d, const Surf *bg, const Rc *cv, int nc) {
 }
 /* nearest-neighbour integer upscale of src into d at (dx,dy) */
 static void scale_into(Surf *d, int dx, int dy, const Surf *src, int k) {
+    static uint32_t line[1280];   /* built in cached memory: the framebuffer is slow to read back, so rows are only ever written */
     for (int sy = 0; sy < src->h; sy++) {
         const uint32_t *sr = (const uint32_t *)(src->px + (size_t)sy * src->pitch); uint32_t *r0 = (uint32_t *)(d->px + (size_t)(dy + sy * k) * d->pitch) + dx;
-        if (k == 1) memcpy(r0, sr, (size_t)src->w * 4);
-        else { uint32_t *o = r0; for (int x = 0; x < src->w; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *o++ = v; }
-               for (int r = 1; r < k; r++) memcpy((uint32_t *)(d->px + (size_t)(dy + sy * k + r) * d->pitch) + dx, r0, (size_t)src->w * k * 4); }
+        if (k == 1) { memcpy(r0, sr, (size_t)src->w * 4); continue; }
+        uint32_t *o = line; for (int x = 0; x < src->w; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *o++ = v; }
+        for (int r = 0; r < k; r++) memcpy((uint32_t *)(d->px + (size_t)(dy + sy * k + r) * d->pitch) + dx, line, (size_t)src->w * k * 4);
     }
 }
 static void wiiu_present(void) {
     static uint32_t t0, prevz; static uint32_t stage[1280 * 720];
     if (bg_sig != (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen) chrome_build();
-    uint32_t z = in.held & (K_ZL | K_ZR); if (z == (K_ZL | K_ZR) && prevz != z) tv_layout ^= 1; prevz = z;
+    uint32_t z = in.held & (K_ZL | K_ZR); if (z == (K_ZL | K_ZR) && prevz != z) { tv_layout ^= 1; bg_gen++; } prevz = z;
     Fb *fs[2] = { &fbtv, &fbdr }; static const int ids[2] = { SCREEN_TV, SCREEN_DRC };
-    /* OSScreen may hand back the other half of its buffer after a flip: re-check where pixel (3,7) lives before writing */
-    for (int i = 0; i < 2; i++) { Fb *f = fs[i]; if (f->ok) { OSScreenPutPixelEx((OSScreenID)ids[i], 3, 7, 0x6B7C8D00); if ((f->base[7 * f->pitch + 3] & 0xFFFFFF00u) != 0x6B7C8D00u) fb_find(ids[i], f); } }
+    /* OSScreen alternates between two halves of its buffer: find which one we are drawing into (a rotating marker pixel at (200,200), which is always overwritten
+     * by the game picture afterwards). A full buffer scan (fb_find) is only the last resort - it reads megabytes and used to run every frame. */
+    static unsigned mkn; mkn++; uint32_t mk = ((mkn * 0x9E3779B1u) & 0xFFFFFFu) << 8; int slot[2] = { -1, -1 };
+    for (int i = 0; i < 2; i++) { Fb *f = fs[i]; if (!f->ok) continue;
+        OSScreenPutPixelEx((OSScreenID)ids[i], 200, 200, mk);
+        if ((f->base[200 * f->pitch + 200] & 0xFFFFFF00u) != mk) {
+            bool hit = false;
+            for (int k = 0; k < f->nc && !hit; k++) if ((f->cand[k][200 * f->pitch + 200] & 0xFFFFFF00u) == mk) { f->base = f->cand[k]; hit = true; }
+            if (!hit) { uint64_t q = SDL_GetPerformanceCounter(); fb_find(ids[i], f); prof_find += SDL_GetPerformanceCounter() - q; OSScreenPutPixelEx((OSScreenID)ids[i], 200, 200, mk); }
+        }
+        for (int k = 0; k < f->nc; k++) if (f->cand[k] == f->base) slot[i] = k;
+    }
     for (int i = 0; i < 2; i++) {
         Fb *f = fs[i]; Surf d = f->ok ? (Surf){ (uint8_t *)f->base, f->w, f->h, f->pitch * 4 } : (Surf){ (uint8_t *)stage, f->w, f->h, f->w * 4 };
+        unsigned *gen = (f->ok && slot[i] >= 0) ? &f->gen[slot[i]] : NULL; bool need_bg = !gen || *gen != bg_gen;
         if (i == 0) {
-            if (tv_layout) { Rc cv[1] = { { TV_MX, 0, TV_MX + 1200, 720 } }; bg_copy(&d, &bg_thr, cv, 1); scale_into(&d, TV_MX, 0, &scr[0], 3); }
+            if (tv_layout) { Rc cv[1] = { { TV_MX, 0, TV_MX + 1200, 720 } }; if (need_bg) bg_copy(&d, &bg_thr, cv, 1); scale_into(&d, TV_MX, 0, &scr[0], 3); }
             else {
-                Rc cv[2] = { { 26, 110, 826, 590 }, { 900, 140, 1220, 380 } }; bg_copy(&d, &bg_con, cv, 2);
+                Rc cv[2] = { { 26, 110, 826, 590 }, { 900, 140, 1220, 380 } }; if (need_bg) bg_copy(&d, &bg_con, cv, 2);
                 scale_into(&d, 26, 110, &scr[0], 2); scale_into(&d, 900, 140, &scr[1], 1);
             }
-        } else {
+            if (gen) *gen = bg_gen;
+        } else {   /* the GamePad's side margins hold the touch buttons, which change when pressed: redraw them every frame */
             Rc cv[1] = { { DR_MX, 0, DR_MX + 640, 480 } }; bg_copy(&d, &bg_pad, cv, 1); tgt = &d;
             for (int b = 0; b < 8; b++) if (in.held & PADB[b].k) plat_rrect(PADB[b].x, PADB[b].y, 91, 100, 18, RGBA(255, 170, 205, 150));   /* pressed */
             scale_into(&d, DR_MX, 0, &scr[1], 2);
         }
         if (!f->ok) for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) OSScreenPutPixelEx((OSScreenID)ids[i], x, y, stage[y * f->w + x]);
     }
-    DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
-    OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC);
+    if (fbtv.ok) DCFlushRange(fbtv.base, (uint32_t)fbtv.pitch * fbtv.h * 4); else DCFlushRange(fbtv.mem, fbtv.size);
+    if (fbdr.ok) DCFlushRange(fbdr.base, (uint32_t)fbdr.pitch * fbdr.h * 4); else DCFlushRange(fbdr.mem, fbdr.size);
+    { uint64_t f0 = SDL_GetPerformanceCounter(); OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC); prof_flip += SDL_GetPerformanceCounter() - f0; }
     tgt = &scr[0]; cur = 0;
     (void)t0;
 }
@@ -811,10 +831,10 @@ void plat_sleep_ms(int ms) { SDL_Delay((Uint32)ms); }
 #ifdef __WIIU__
 /* On-screen keyboard (A-Z, 0-9): touch the keys or use the D-pad + A; B = delete, + = OK, - = cancel. */
 bool plat_kbd(const char *hint, char *out, int cap) {
-    static const char *KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; char buf[24]; int len = 0, sel = 0; buf[0] = 0; if (cap > 23) cap = 23;
+    static const char *KU = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", *KL = "abcdefghijklmnopqrstuvwxyz0123456789"; bool lower = false; char buf[24]; int len = 0, sel = 0; buf[0] = 0; if (cap > 23) cap = 23;
     for (;;) {
         plat_frame_end(); if (!plat_frame_begin()) return false;
-        const Input *i = plat_input(); int nk = 36;
+        const Input *i = plat_input(); int nk = 36; const char *KEYS = lower ? KL : KU;
         if (i->down & K_LEFT) sel = (sel + nk + 35) % 37; if (i->down & K_RIGHT) sel = (sel + 1) % 37;
         if (i->down & K_UP) sel = sel >= 10 ? sel - 10 : sel; if (i->down & K_DOWN) sel = sel + 10 < 36 ? sel + 10 : (sel < 36 ? 36 : sel);
         int pick = -1; if (i->down & K_A) pick = sel;
@@ -822,17 +842,19 @@ bool plat_kbd(const char *hint, char *out, int cap) {
         if (pick >= 0 && pick < 36 && len < cap - 1) { buf[len++] = KEYS[pick]; buf[len] = 0; plat_sfx("tap"); }
         bool del = (i->down & K_B) != 0, ok = (i->down & K_START) != 0, cancel = (i->down & K_SELECT) != 0;
         if (pick == 36) ok = true;
-        if (i->touch_down && i->ty >= 190) { if (i->tx < 100) del = true; else if (i->tx < 210) cancel = true; else ok = true; }
+        if (i->down & K_X) lower = !lower;   /* X / the Shift key: abc <-> ABC */
+        if (i->touch_down && i->ty >= 190) { if (i->tx < 78) lower = !lower; else if (i->tx < 153) del = true; else if (i->tx < 228) cancel = true; else ok = true; }
         if (del && len > 0) buf[--len] = 0;
         if (cancel) return false; if (ok && len > 0) { snprintf(out, cap, "%s", buf); return true; }
         plat_target(0); plat_rect_grad(0, 0, 400, 240, RGB(255, 226, 236), RGB(255, 170, 200));
         plat_text(200, 40, 18, RGB(92, 44, 78), T_CENTER, hint); plat_rrect(90, 90, 220, 54, 14, RGBA(255, 255, 255, 220));
-        plat_text(200, 100, 34, RGB(92, 44, 78), T_CENTER, buf[0] ? buf : "_"); plat_text(200, 170, 14, RGB(120, 60, 100), T_CENTER, "A: type   B: delete   +: OK   -: cancel");
+        plat_text(200, 100, 34, RGB(92, 44, 78), T_CENTER, buf[0] ? buf : "_"); plat_text(200, 170, 14, RGB(120, 60, 100), T_CENTER, "A: type   B: delete   X: abc/ABC   +: OK   -: cancel");
         plat_target(1); plat_rect_grad(0, 0, 320, 240, RGB(70, 40, 90), RGB(40, 20, 60));
         for (int k = 0; k < 36; k++) { int x = 10 + (k % 10) * 30, y = 52 + (k / 10) * 36; plat_rrect(x, y, 28, 32, 8, k == sel ? RGB(255, 143, 180) : RGBA(255, 255, 255, 60)); char c[2] = { KEYS[k], 0 }; plat_text(x + 14, y + 6, 20, RGB(255, 255, 255), T_CENTER, c); }
-        plat_rrect(10, 196, 90, 32, 8, RGBA(255, 255, 255, 60)); plat_text(55, 202, 16, RGB(255, 255, 255), T_CENTER, "Delete");
-        plat_rrect(115, 196, 90, 32, 8, RGBA(255, 255, 255, 60)); plat_text(160, 202, 16, RGB(255, 255, 255), T_CENTER, "Cancel");
-        plat_rrect(220, 196, 90, 32, 8, sel == 36 ? RGB(255, 143, 180) : RGB(120, 200, 140)); plat_text(265, 202, 16, RGB(255, 255, 255), T_CENTER, "OK");
+        plat_rrect(10, 196, 66, 32, 8, lower ? RGB(255, 143, 180) : RGBA(255, 255, 255, 60)); plat_text(43, 202, 16, RGB(255, 255, 255), T_CENTER, lower ? "abc" : "ABC");
+        plat_rrect(85, 196, 66, 32, 8, RGBA(255, 255, 255, 60)); plat_text(118, 202, 16, RGB(255, 255, 255), T_CENTER, "Delete");
+        plat_rrect(160, 196, 66, 32, 8, RGBA(255, 255, 255, 60)); plat_text(193, 202, 16, RGB(255, 255, 255), T_CENTER, "Cancel");
+        plat_rrect(235, 196, 75, 32, 8, sel == 36 ? RGB(255, 143, 180) : RGB(120, 200, 140)); plat_text(272, 202, 16, RGB(255, 255, 255), T_CENTER, "OK");
     }
 }
 #else
