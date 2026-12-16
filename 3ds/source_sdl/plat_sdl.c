@@ -25,6 +25,9 @@
 #ifdef WIIU_DUAL
 typedef struct { uint8_t *px; int w, h, pitch; } Surf;   /* RGBA bytes, pitch in bytes; also used straight on the OSScreen buffers */
 static Surf scr[2], *tgt; static int cur = 0;
+#ifdef WIIU_DUAL
+static bool skip_now;   /* this frame is not drawn (the console is behind the 60 Hz game clock) */
+#endif
 #else
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *scr[2]; static int cur = 0;
 #endif
@@ -287,6 +290,7 @@ bool plat_frame_begin(void) {
     in.touch_down = th && !pth; in.touch_up = !th && pth; in.touch_held = th;
     if (th) { in.dx = tx - in.tx; in.dy = ty - in.ty; in.tx = tx; in.ty = ty; if (!pth) in.dx = in.dy = 0; } else in.dx = in.dy = 0;
 #ifdef WIIU_DUAL
+    if (skip_now) { tgt = NULL; return !quit_req; }
     for (int i = 0; i < 2; i++) for (int y = 0; y < scr[i].h; y++) { uint32_t *p = (uint32_t *)(scr[i].px + (size_t)y * scr[i].pitch); uint8_t k[4] = { 0, 0, 0, 255 }; uint32_t w; memcpy(&w, k, 4); for (int x = 0; x < scr[i].w; x++) p[x] = w; }
     cur = 0; tgt = &scr[0];
 #else
@@ -298,8 +302,18 @@ bool plat_frame_begin(void) {
 }
 void plat_frame_end(void) {
 #ifdef WIIU_DUAL
-    { static uint64_t tp, tg, last, n; uint64_t a = SDL_GetPerformanceCounter(); if (last) tg += a - last; wiiu_present(); last = SDL_GetPerformanceCounter(); tp += last - a;
-      if (getenv("BD_PROF") && ++n % 300 == 0) fprintf(stderr, "prof: game %.2f ms/frame, present %.2f ms/frame\n", tg * 1000.0 / SDL_GetPerformanceFrequency() / 300, tp * 1000.0 / SDL_GetPerformanceFrequency() / 300), tg = tp = 0; }
+    { static uint64_t tp, last, n, drawn, skipped; static double next_tick; static int skip_run;
+      uint64_t a = SDL_GetPerformanceCounter();
+      if (!skip_now) { wiiu_present(); drawn++; } else skipped++;
+      last = SDL_GetPerformanceCounter(); tp += last - a;
+      if (!nscript) {   /* the game logic is per-frame: keep it at 60 Hz and drop the drawing of a frame when we are late */
+          double now = SDL_GetTicks();
+          if (next_tick == 0 || now - next_tick > 500) next_tick = now;
+          next_tick += 1000.0 / 60; double behind = now - next_tick;
+          if (behind > 8 && skip_run < 3) { skip_now = true; skip_run++; }
+          else { skip_now = false; skip_run = 0; if (behind < -1) SDL_Delay((Uint32)(-behind)); }
+      }
+      if (++n % 300 == 0) { double f = 1000.0 / SDL_GetPerformanceFrequency(); wlog("perf: present %.1f ms avg, drawn %llu / skipped %llu of last frames", tp * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped); tp = drawn = skipped = 0; } }
     return;
 #else
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
@@ -317,7 +331,7 @@ void plat_frame_end(void) {
 #endif
 }
 #ifdef WIIU_DUAL
-void plat_target(int s) { cur = s; tgt = &scr[s]; }
+void plat_target(int s) { cur = s; tgt = skip_now ? NULL : &scr[s]; }
 #else
 void plat_target(int s) { cur = s; SDL_SetRenderTarget(ren, scr[s]); }
 #endif
@@ -332,7 +346,7 @@ static uint32_t cur_col = 0xFFFFFFFFu;
 #define ren 0
 static int rnd(float v) { return (int)floorf(v + 0.5f); }
 static void sw_fill(const SDL_FRect *q) {
-    Surf *s = tgt; int x0 = rnd(q->x), y0 = rnd(q->y), x1 = rnd(q->x + q->w), y1 = rnd(q->y + q->h);
+    Surf *s = tgt; if (!s) return; int x0 = rnd(q->x), y0 = rnd(q->y), x1 = rnd(q->x + q->w), y1 = rnd(q->y + q->h);
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > s->w) x1 = s->w; if (y1 > s->h) y1 = s->h; if (x0 >= x1 || y0 >= y1) return;
     unsigned a = cur_col & 255, r = cur_col >> 24, g = (cur_col >> 16) & 255, b = (cur_col >> 8) & 255; if (!a) return;
     if (a == 255) {
@@ -360,7 +374,7 @@ static inline void put_blend(uint8_t *d, unsigned r, unsigned g, unsigned b, uns
 }
 /* draw the window (sx,sy,sw,sh) of im into the float rect (x,y,w,h), rotated about its centre, optionally flipped, tinted 0xRRGGBBAA */
 static void sw_blit(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, float rot, int flipx, int flipy, uint32_t tint) {
-    Surf *s = tgt; unsigned tr = tint >> 24, tg = (tint >> 16) & 255, tb = (tint >> 8) & 255, ta = tint & 255; if (!ta || sw <= 0 || sh <= 0) return;
+    Surf *s = tgt; if (!s) return; unsigned tr = tint >> 24, tg = (tint >> 16) & 255, tb = (tint >> 8) & 255, ta = tint & 255; if (!ta || sw <= 0 || sh <= 0) return;
     unsigned ta1 = ta + (ta >> 7); int tinted = (tr & tg & tb) != 255; if (tinted) { tr += tr >> 7; tg += tg >> 7; tb += tb >> 7; }
     if (fabsf(rot) < 1e-4f) {
         int dx0 = rnd(x), dy0 = rnd(y), dx1 = rnd(x + w), dy1 = rnd(y + h), dw = dx1 - dx0, dh = dy1 - dy0; if (dw <= 0 || dh <= 0) return;
@@ -669,7 +683,6 @@ static void wiiu_present(void) {
             if (tv_layout) { Rc cv[1] = { { TV_MX, 0, TV_MX + 1200, 720 } }; bg_copy(&d, &bg_thr, cv, 1); scale_into(&d, TV_MX, 0, &scr[0], 3); }
             else {
                 Rc cv[2] = { { 26, 110, 826, 590 }, { 900, 140, 1220, 380 } }; bg_copy(&d, &bg_con, cv, 2);
-                tgt = &d; petals(1280, 640, RGBA(255, 255, 255, 120));
                 scale_into(&d, 26, 110, &scr[0], 2); scale_into(&d, 900, 140, &scr[1], 1);
             }
         } else {
@@ -681,7 +694,7 @@ static void wiiu_present(void) {
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC);
     tgt = &scr[0]; cur = 0;
-    uint32_t now = SDL_GetTicks(); if (!nscript && now - t0 < 16) SDL_Delay(16 - (now - t0)); t0 = SDL_GetTicks();
+    (void)t0;
 }
 #endif
 

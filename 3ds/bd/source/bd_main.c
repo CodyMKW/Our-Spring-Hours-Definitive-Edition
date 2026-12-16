@@ -487,6 +487,8 @@ static void flow_online(void) {
     if (!net_start()) { note("Can't go online", net_err()); return; }
     int mych = ST.last >= 0 && ST.last < NCH ? ST.last : 0; net_set_self(mych, 0);
     int sel = 0, top = 0; static NetFriend L[NET_MAXFR + 16]; fade_in();
+    bool canname = net_friend_count() < 0;   /* no friend profile on this console (Wii U): let the player pick a name */
+    if (canname && !net_name_saved()) { char nb[24] = ""; if (plat_kbd("Your name (shown to other players)", nb, 20)) net_set_name(nb); }
     while (ui_frame() && !g_quit) {
         const Input *in = plat_input(); int n = net_list(L, NET_MAXFR + 16); if (sel >= n) sel = n ? n - 1 : 0;
         NetMsg m; while (net_pop(&m)) { if (!strcmp(m.type, "ch")) { incoming(m.from, pname(m.from, "A friend"), atoi(m.data)); net_set_self(mych, 0); } }
@@ -498,9 +500,11 @@ static void flow_online(void) {
         if (ui_hit(284, 30, 28, 70) && top > 0) top--; if (ui_hit(284, 110, 28, 70) && top + 5 < n) top++;
         if (in->down & K_B) break;
         if (go >= 0 && go < n) { if (!L[go].online) { /* offline: nothing to do */ } else if (L[go].st) { note("Busy", "They are in a match right now."); } else { char nmx[24]; snprintf(nmx, 24, "%s", L[go].name); unsigned pid = L[go].pid; challenge(pid, nmx); net_set_self(mych, 0); if (g_quit) break; } }
-        if (ui_hit(12, 196, 96, 34)) { char b[10]; if (plat_kbd("Room code (same on both consoles)", b, 9)) net_set_room(b); else if (net_room()[0]) net_set_room(""); }
-        if (ui_hit(112, 196, 96, 34)) info_screen();
-        if (ui_hit(212, 196, 96, 34)) break;
+        { int bw = canname ? 70 : 96, bx0 = canname ? 10 : 12, bs = canname ? 75 : 100, k = 0;
+          if (ui_hit(bx0 + bs * k++, 196, bw, 34)) { char b[10]; if (plat_kbd("Room code (same on both consoles)", b, 9)) net_set_room(b); else if (net_room()[0]) net_set_room(""); }
+          if (canname && ui_hit(bx0 + bs * k++, 196, bw, 34)) { char nb[24]; snprintf(nb, sizeof nb, "%s", net_my_name()); if (plat_kbd("Your name (shown to other players)", nb, 20)) net_set_name(nb); }
+          if (ui_hit(bx0 + bs * k++, 196, bw, 34)) info_screen();
+          if (ui_hit(bx0 + bs * k++, 196, bw, 34)) break; }
         char b[120]; int on = 0; for (int i = 0; i < n; i++) on += L[i].online;
         plat_target(0); backdrop_top(ui_time);
         ui_card(14, 14, 372, 212, 18, RGBA(20, 8, 30, 175)); plat_text(200, 20, 26, RGB(255, 236, 160), T_CENTER | T_SHADOW, "Play with friends");
@@ -524,9 +528,9 @@ static void flow_online(void) {
         }
         if (n > 5) { plat_text(298, 52, 16, RGB(255, 238, 246), T_CENTER, "^"); plat_text(298, 134, 16, RGB(255, 238, 246), T_CENTER, "v"); }
         plat_text(160, 8, 13, RGBA(255, 255, 255, 190), T_CENTER, "Friends");
-        ui_card(12, 196, 96, 34, 12, RGBA(255, 255, 255, 50)); plat_text(60, 204, 15, RGB(255, 238, 246), T_CENTER, net_room()[0] ? "Room: off" : "Room code");
-        ui_card(112, 196, 96, 34, 12, RGBA(255, 255, 255, 50)); plat_text(160, 204, 15, RGB(255, 238, 246), T_CENTER, "Info");
-        ui_card(212, 196, 96, 34, 12, RGBA(255, 255, 255, 50)); plat_text(260, 204, 15, RGB(255, 238, 246), T_CENTER, "Back");
+        { int bw = canname ? 70 : 96, bx0 = canname ? 10 : 12, bs = canname ? 75 : 100, k = 0; const char *lab[4]; int nl = 0;
+          lab[nl++] = net_room()[0] ? "Room: off" : "Room code"; if (canname) lab[nl++] = "Name"; lab[nl++] = "Info"; lab[nl++] = "Back";
+          for (; k < nl; k++) { ui_card(bx0 + bs * k, 196, bw, 34, 12, RGBA(255, 255, 255, 50)); plat_text(bx0 + bs * k + bw / 2, 204, canname ? 13 : 15, RGB(255, 238, 246), T_CENTER, lab[k]); } }
         fade_draw();
     }
     net_stop();

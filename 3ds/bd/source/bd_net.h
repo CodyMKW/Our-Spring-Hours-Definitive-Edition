@@ -16,6 +16,7 @@ int  net_state(void);                        /* NS_* */
 const char *net_err(void);                   /* last problem, human readable ("" when fine) */
 const char *net_url(void);
 unsigned net_my_pid(void); const char *net_my_name(void);
+bool net_name_saved(void); void net_set_name(const char *n);   /* the name shown to others when there is no friend profile (Wii U / room-code play) */
 int  net_friend_count(void);                 /* friends from the 3DS list (-1 = friend service unavailable) */
 int  net_list(NetFriend *out, int max);      /* friends (online first) + room-code players; copy under lock */
 void net_set_self(int ch, int status);       /* shown to others; status 0 = menu, 1 = in a match */

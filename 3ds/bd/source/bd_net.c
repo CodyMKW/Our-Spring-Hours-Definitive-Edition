@@ -31,6 +31,16 @@ const char *net_url(void) { return url; }
 int net_state(void) { return st; }
 unsigned net_my_pid(void) { return myPid; }
 const char *net_my_name(void) { return myName; }
+static void clean_name(char *dst, size_t cap, const char *src) {   /* printable ASCII only: the relay protocol is line based */
+    size_t o = 0; while (*src == ' ') src++;
+    for (; *src && o + 1 < cap && o < 20; src++) if ((unsigned char)*src >= 32 && (unsigned char)*src < 127) dst[o++] = *src;
+    while (o && dst[o - 1] == ' ') o--; dst[o] = 0;
+}
+bool net_name_saved(void) { char *d; size_t l; if (plat_store_read("name.txt", &d, &l)) { free(d); return l > 0; } return false; }
+void net_set_name(const char *n) {
+    char t[24]; clean_name(t, sizeof t, n); if (!t[0]) return;
+    plat_store_write("name.txt", t, strlen(t)); snprintf(myName, sizeof myName, "%s", t);
+}
 int net_friend_count(void) { return nfr; }
 const char *net_room(void) { return room; }
 int net_rtt(void) { return rtt; }
@@ -128,6 +138,7 @@ bool net_start(void) {
     int n = plat_friends(&myPid, myName, sizeof myName, fr, NET_MAXFR);
     if (n < 0) { nfr = -1; if (!myPid) myPid = 0; }
     else { nfr = n; frN = n; }
+    if (n < 0) { char *d; size_t l; if (plat_store_read("name.txt", &d, &l)) { char *z = malloc(l + 1); memcpy(z, d, l); z[l] = 0; free(d); clean_name(myName, sizeof myName, z); free(z); } }   /* no friend profile (Wii U): the name the player typed */
     if (!myPid) {   /* no friend service / no friend code registered: play with a room code instead, under a made-up id */
         unsigned s = (unsigned)plat_time_ms() * 2246822519u; char *d; size_t l;
         if (plat_store_read("online_id.txt", &d, &l)) { myPid = (unsigned)strtoul(d, NULL, 10); free(d); }
