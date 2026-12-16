@@ -68,6 +68,7 @@ static TTF_Font *font(float size) {
 #include <coreinit/cache.h>
 #include <coreinit/foreground.h>
 #include <proc_ui/procui.h>
+#include <proc_ui/memory.h>
 #include <vpad/input.h>
 #endif
 /* Layout on the 1280x720 picture (the GamePad shows a copy of it): the 3DS top screen on the left at 1.7x, the touch screen on the right at 1.7x. */
