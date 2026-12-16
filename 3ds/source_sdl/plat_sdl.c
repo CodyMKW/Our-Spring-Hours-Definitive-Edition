@@ -26,9 +26,12 @@
 typedef struct { uint8_t *px; int w, h, pitch; } Surf;   /* RGBA bytes, pitch in bytes; also used straight on the OSScreen buffers */
 static Surf scr[2], *tgt; static int cur = 0;
 #ifdef WIIU_DUAL
+#define SKIPDRAW if (!tgt) return;   /* a skipped frame draws nothing: the game still calls us, so bail out before any geometry or text work */
+static uint64_t prof_fill, prof_blit, prof_text, prof_load;   /* ticks spent per drawing category, printed in the perf line */
 static bool skip_now; static uint64_t gb_t;   /* gb_t: when the game started drawing this frame */   /* this frame is not drawn (the console is behind the 60 Hz game clock) */
 #endif
 #else
+#define SKIPDRAW
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *scr[2]; static int cur = 0;
 #endif
 static Input in; static char romfs[512] = "3ds/romfs", gfxdir[512] = "3ds/build/gfx", savedir[512] = "save_test";
@@ -62,10 +65,6 @@ static TTF_Font *font(float size) {
 #include <coreinit/screen.h>
 #include <coreinit/memdefaultheap.h>
 #include <coreinit/memheap.h>
-/* the frame-heap calls are bound by symbol name so the build does not depend on which header wut puts them in */
-extern void *wiiu_frm_alloc(void *heap, uint32_t size, int align) __asm__("MEMAllocFromFrmHeapEx");
-extern void wiiu_frm_free(void *heap, int mode) __asm__("MEMFreeToFrmHeap");
-#define WIIU_FRM_FREE_ALL 3
 #include <coreinit/cache.h>
 #include <coreinit/foreground.h>
 #include <proc_ui/procui.h>
@@ -83,7 +82,7 @@ static float finger_x, finger_y; static bool finger_down;
 #ifdef WIIU_DUAL
 /* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
 typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; uint32_t *cand[2]; unsigned gen[2]; int nc; } Fb;   /* cand: the (up to) two buffer halves OSScreen alternates between; gen: which backdrop version each half holds */
-static unsigned bg_gen = 1; static bool fg_used;
+static unsigned bg_gen = 1; 
 static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
@@ -238,8 +237,14 @@ bool plat_frame_begin(void) {
     for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
         if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
-        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; OSScreenEnableEx(SCREEN_TV, FALSE); OSScreenEnableEx(SCREEN_DRC, FALSE); OSScreenShutdown(); if (fg_used) wiiu_frm_free((void *)MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG), WIIU_FRM_FREE_ALL); else { MEMFreeToDefaultHeap(fbtv.mem); MEMFreeToDefaultHeap(fbdr.mem); } fbtv.mem = fbdr.mem = NULL; fbtv.ok = fbdr.ok = false; ProcUIDrawDoneRelease(); continue; }
-        else if (ps == PROCUI_STATUS_IN_FOREGROUND) { if (ps_released) { ps_released = false; fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; bg_gen++; wiiu_video_init(); wlog("back in the foreground"); } break; }
+        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; ProcUIDrawDoneRelease(); continue; }
+        else if (ps == PROCUI_STATUS_IN_FOREGROUND) {
+            if (ps_released) {   /* OSScreen is not shut down or re-initialised (both left the HOME menu black / crashed): just point it at our buffers again */
+                ps_released = false; bg_gen++;
+                OSScreenSetBufferEx(SCREEN_TV, fbtv.mem); OSScreenSetBufferEx(SCREEN_DRC, fbdr.mem); OSScreenEnableEx(SCREEN_TV, TRUE); OSScreenEnableEx(SCREEN_DRC, TRUE);
+                wlog("back in the foreground");
+            }
+            break; }
         else break;
     }
 #endif
@@ -276,8 +281,10 @@ bool plat_frame_begin(void) {
                 VPADStatus *v = &vsb[n];
                 for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (v->hold & VM[i].b) pheld |= VM[i].k;
                 if (v->leftStick.x < -0.5f) pheld |= K_LEFT; if (v->leftStick.x > 0.5f) pheld |= K_RIGHT; if (v->leftStick.y > 0.5f) pheld |= K_UP; if (v->leftStick.y < -0.5f) pheld |= K_DOWN;
-                if (v->tpNormal.touched && v->tpNormal.validity == 0) {   /* the first samples of a touch are often flagged invalid: using them is what made taps miss */
-                    VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &v->tpNormal);
+                const VPADTouchData *tp = (v->tpFiltered1.touched && v->tpFiltered1.validity == 0) ? &v->tpFiltered1 : &v->tpNormal;   /* the filtered sample jitters less */
+                if (tp->touched && tp->validity == 0) {   /* the first samples of a touch are often flagged invalid */
+                    VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, tp);
+                    { static int tlog; if (tlog < 60) { tlog++; wlog("touch raw %d,%d (%s) -> %d,%d", (int)tp->x, (int)tp->y, tp == &v->tpNormal ? "normal" : "filtered", (int)cal.x, (int)cal.y); } }
                     float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
                     if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { pth_ = true; ptx = (int)lx; pty = (int)ly; }
                     else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) pheld |= PADB[b].k; }   /* side touch buttons */
@@ -339,7 +346,8 @@ void plat_frame_end(void) {
           else { skip_now = false; skip_run = 0; if (behind < -1) SDL_Delay((Uint32)(-behind)); }
       }
       if (++n % 300 == 0) { double f = 1000.0 / SDL_GetPerformanceFrequency(); double secs = (double)(SDL_GetTicks() - t300) / 1000.0; t300 = SDL_GetTicks();
-          wlog("perf: logic %.0f Hz | game draw %.1f ms, present %.1f ms (flip %.1f, search %.1f) per drawn frame | drawn %llu skipped %llu", 300.0 / (secs > 0 ? secs : 1), tgm * f / (drawn ? drawn : 1), tp * f / (drawn ? drawn : 1), prof_flip * f / (drawn ? drawn : 1), prof_find * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped); tp = tgm = drawn = skipped = 0; prof_flip = prof_find = 0; } }
+          wlog("perf: logic %.0f Hz | game draw %.1f ms, present %.1f ms (flip %.1f, search %.1f) per drawn frame | drawn %llu skipped %llu", 300.0 / (secs > 0 ? secs : 1), tgm * f / (drawn ? drawn : 1), tp * f / (drawn ? drawn : 1), prof_flip * f / (drawn ? drawn : 1), prof_find * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped);
+          wlog("perf: per 300 frames - fills %.0f ms, image/text blits %.0f ms, text rendering %.0f ms, image loading %.0f ms", prof_fill * f, prof_blit * f, prof_text * f, prof_load * f); prof_fill = prof_blit = prof_text = prof_load = 0; tp = tgm = drawn = skipped = 0; prof_flip = prof_find = 0; } }
     return;
 #else
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
@@ -371,7 +379,7 @@ static uint32_t cur_col = 0xFFFFFFFFu;
 #define SDL_RenderFillRectF(R, q) sw_fill(q)
 #define ren 0
 static int rnd(float v) { return (int)floorf(v + 0.5f); }
-static void sw_fill(const SDL_FRect *q) {
+static void sw_fill_i(const SDL_FRect *q) {
     Surf *s = tgt; if (!s) return; int x0 = rnd(q->x), y0 = rnd(q->y), x1 = rnd(q->x + q->w), y1 = rnd(q->y + q->h);
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > s->w) x1 = s->w; if (y1 > s->h) y1 = s->h; if (x0 >= x1 || y0 >= y1) return;
     unsigned a = cur_col & 255, r = cur_col >> 24, g = (cur_col >> 16) & 255, b = (cur_col >> 8) & 255; if (!a) return;
@@ -379,11 +387,15 @@ static void sw_fill(const SDL_FRect *q) {
         uint8_t k[4] = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 }; uint32_t w; memcpy(&w, k, 4);
         for (int y = y0; y < y1; y++) { uint32_t *p = (uint32_t *)(s->px + (size_t)y * s->pitch) + x0; for (int x = x0; x < x1; x++) *p++ = w; }
     } else {
-        int a1 = a + (a >> 7);
-        for (int y = y0; y < y1; y++) { uint8_t *d = s->px + (size_t)y * s->pitch + x0 * 4;
-            for (int x = x0; x < x1; x++, d += 4) { d[0] += (int)((((int)r - d[0]) * a1) >> 8); d[1] += (int)((((int)g - d[1]) * a1) >> 8); d[2] += (int)((((int)b - d[2]) * a1) >> 8); d[3] = 255; } }
+        /* two channels per 32-bit operation: lanes 0/2 and 1/3 of the word are blended together (works the same on either byte order) */
+        int a1 = a + (a >> 7), ia = 256 - a1; uint32_t sw_; { uint8_t k[4] = { (uint8_t)r, (uint8_t)g, (uint8_t)b, 255 }; memcpy(&sw_, k, 4); }
+        uint32_t amask; { uint8_t k[4] = { 0, 0, 0, 255 }; memcpy(&amask, k, 4); }
+        uint32_t s1 = (sw_ & 0x00FF00FFu) * a1, s2 = ((sw_ >> 8) & 0x00FF00FFu) * a1;
+        for (int y = y0; y < y1; y++) { uint32_t *d = (uint32_t *)(s->px + (size_t)y * s->pitch) + x0;
+            for (int x = x0; x < x1; x++, d++) { uint32_t v = *d; uint32_t r1 = ((s1 + (v & 0x00FF00FFu) * ia) >> 8) & 0x00FF00FFu, r2 = (s2 + ((v >> 8) & 0x00FF00FFu) * ia) & 0xFF00FF00u; *d = r1 | r2 | amask; } }
     }
 }
+static void sw_fill(const SDL_FRect *q) { uint64_t t = SDL_GetPerformanceCounter(); sw_fill_i(q); prof_fill += SDL_GetPerformanceCounter() - t; }
 /* bilinear sample of the source window (sx,sy,sw,sh) at 24.8 fixed-point (u,v) */
 static inline void samp(const Img *im, int sx, int sy, int sw, int sh, int u, int v, unsigned out[4]) {
     int ix = u >> 8, iy = v >> 8, fx = u & 255, fy = v & 255, ix1 = ix + 1, iy1 = iy + 1;
@@ -399,7 +411,7 @@ static inline void put_blend(uint8_t *d, unsigned r, unsigned g, unsigned b, uns
     d[0] += (int)((((int)r - d[0]) * (int)a) >> 8); d[1] += (int)((((int)g - d[1]) * (int)a) >> 8); d[2] += (int)((((int)b - d[2]) * (int)a) >> 8); d[3] = 255;
 }
 /* draw the window (sx,sy,sw,sh) of im into the float rect (x,y,w,h), rotated about its centre, optionally flipped, tinted 0xRRGGBBAA */
-static void sw_blit(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, float rot, int flipx, int flipy, uint32_t tint) {
+static void sw_blit_i(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, float rot, int flipx, int flipy, uint32_t tint) {
     Surf *s = tgt; if (!s) return; unsigned tr = tint >> 24, tg = (tint >> 16) & 255, tb = (tint >> 8) & 255, ta = tint & 255; if (!ta || sw <= 0 || sh <= 0) return;
     unsigned ta1 = ta + (ta >> 7); int tinted = (tr & tg & tb) != 255; if (tinted) { tr += tr >> 7; tg += tg >> 7; tb += tb >> 7; }
     if (fabsf(rot) < 1e-4f) {
@@ -409,7 +421,10 @@ static void sw_blit(const Img *im, int sx, int sy, int sw, int sh, float x, floa
         int du = (sw << 8) / dw, dv = (sh << 8) / dh;
         for (int y2 = cy0; y2 < cy1; y2++) {
             uint8_t *d = s->px + (size_t)y2 * s->pitch + cx0 * 4; int ry = y2 - dy0; if (flipy) ry = dh - 1 - ry;
-            if (exact) {
+            if (exact && !tinted && ta == 255 && !flipx) {   /* untinted 1:1 copy (backgrounds, sprites): opaque pixels are plain word copies */
+                const uint32_t *pw = (const uint32_t *)(im->px + ((size_t)(sy + ry) * im->w + sx + (cx0 - dx0)) * 4); uint32_t *dw_ = (uint32_t *)d;
+                for (int x2 = cx0; x2 < cx1; x2++, dw_++, pw++) { uint32_t v = *pw; unsigned a = ((const uint8_t *)pw)[3]; if (a == 255) *dw_ = v; else if (a) put_blend((uint8_t *)dw_, ((const uint8_t *)pw)[0], ((const uint8_t *)pw)[1], ((const uint8_t *)pw)[2], a + (a >> 7)); }
+            } else if (exact) {
                 const uint8_t *p = im->px + ((size_t)(sy + ry) * im->w + sx + (flipx ? sw - 1 - (cx0 - dx0) : cx0 - dx0)) * 4; int step = flipx ? -4 : 4;
                 for (int x2 = cx0; x2 < cx1; x2++, d += 4, p += step) {
                     unsigned a = p[3]; if (!a) continue; a = (a * ta1) >> 8; if (!a) continue;
@@ -443,20 +458,21 @@ static void sw_blit(const Img *im, int sx, int sy, int sw, int sh, float x, floa
         }
     }
 }
+static void sw_blit(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, float rot, int flipx, int flipy, uint32_t tint) { uint64_t t = SDL_GetPerformanceCounter(); sw_blit_i(im, sx, sy, sw, sh, x, y, w, h, rot, flipx, flipy, tint); prof_blit += SDL_GetPerformanceCounter() - t; }
 Img *plat_img_load(const char *name) {
-    char p[1024]; snprintf(p, sizeof p, "%s/%s.png", gfxdir, name);
+    uint64_t t0 = SDL_GetPerformanceCounter(); char p[1024]; snprintf(p, sizeof p, "%s/%s.png", gfxdir, name);
     int w, h, n; unsigned char *px = stbi_load(p, &w, &h, &n, 4); if (!px) return NULL;
     Img *im = calloc(1, sizeof *im); im->w = w; im->h = h; im->px = malloc((size_t)w * h * 4); if (!im->px) { free(im); stbi_image_free(px); return NULL; }
-    memcpy(im->px, px, (size_t)w * h * 4); stbi_image_free(px); return im;
+    memcpy(im->px, px, (size_t)w * h * 4); stbi_image_free(px); prof_load += SDL_GetPerformanceCounter() - t0; return im;
 }
 void plat_img_free(Img *im) { if (im) { free(im->px); free(im); } }
 int plat_img_w(const Img *im) { return im->w; }
 size_t plat_img_bytes(const Img *im) { (void)im; return 0; }
 int plat_img_h(const Img *im) { return im->h; }
-void plat_img_draw(const Img *im, float x, float y, float sx, float sy, float rot, uint32_t tint) {
+void plat_img_draw(const Img *im, float x, float y, float sx, float sy, float rot, uint32_t tint) { SKIPDRAW
     if (!im) return; sw_blit(im, 0, 0, im->w, im->h, x, y, im->w * fabsf(sx), im->h * fabsf(sy), rot, sx < 0, sy < 0, tint);
 }
-void plat_img_draw_part(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, uint32_t tint) {
+void plat_img_draw_part(const Img *im, int sx, int sy, int sw, int sh, float x, float y, float w, float h, uint32_t tint) { SKIPDRAW
     if (!im) return; sw_blit(im, sx, sy, sw, sh, x, y, w, h, 0, 0, 0, tint);
 }
 #else
@@ -490,8 +506,8 @@ void plat_img_draw_part(const Img *im, int sx, int sy, int sw, int sh, float x, 
 
 /* ---- shapes */
 static void setc(uint32_t c) { SDL_SetRenderDrawColor(ren, c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255); }
-void plat_rect(float x, float y, float w, float h, uint32_t c) { setc(c); SDL_FRect r = { x, y, w, h }; SDL_RenderFillRectF(ren, &r); }
-void plat_rect_grad(float x, float y, float w, float h, uint32_t t, uint32_t b) {
+void plat_rect(float x, float y, float w, float h, uint32_t c) { SKIPDRAW setc(c); SDL_FRect r = { x, y, w, h }; SDL_RenderFillRectF(ren, &r); }
+void plat_rect_grad(float x, float y, float w, float h, uint32_t t, uint32_t b) { SKIPDRAW
     int n = (int)h; if (n < 1) return;
     for (int i = 0; i < n; i++) {
         float f = n > 1 ? (float)i / (n - 1) : 0; int ch[4];
@@ -499,19 +515,19 @@ void plat_rect_grad(float x, float y, float w, float h, uint32_t t, uint32_t b) 
         plat_rect(x, y + i, w, 1, RGBA(ch[0], ch[1], ch[2], ch[3]));
     }
 }
-void plat_circle(float cx, float cy, float r, uint32_t c) {
+void plat_circle(float cx, float cy, float r, uint32_t c) { SKIPDRAW
     setc(c);
     for (float y = -r; y <= r; y += 1) { float hw = sqrtf(fmaxf(0, r * r - y * y)); SDL_FRect q = { cx - hw, cy + y, hw * 2, 1 }; SDL_RenderFillRectF(ren, &q); }
 }
-void plat_ring(float cx, float cy, float r, float th, uint32_t c) {
+void plat_ring(float cx, float cy, float r, float th, uint32_t c) { SKIPDRAW
     setc(c); int n = (int)(r * 6) + 12;
     for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; SDL_FRect q = { cx + cosf(a) * (r - th / 2) - th / 2 + th / 2, cy + sinf(a) * (r - th / 2), th, th }; q.x -= th / 2; q.y -= th / 2; SDL_RenderFillRectF(ren, &q); }
 }
-void plat_line(float x0, float y0, float x1, float y1, float th, uint32_t c) {
+void plat_line(float x0, float y0, float x1, float y1, float th, uint32_t c) { SKIPDRAW
     setc(c); float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy); int n = (int)L + 1;
     for (int i = 0; i <= n; i++) { float f = (float)i / n; SDL_FRect q = { x0 + dx * f - th / 2, y0 + dy * f - th / 2, th, th }; SDL_RenderFillRectF(ren, &q); }
 }
-void plat_rrect(float x, float y, float w, float h, float r, uint32_t c) {
+void plat_rrect(float x, float y, float w, float h, float r, uint32_t c) { SKIPDRAW
     if (r > h / 2) r = h / 2; if (r > w / 2) r = w / 2; setc(c);
     for (int i = 0; i < (int)ceilf(r); i++) {
         float dy = r - i - 0.5f, inset = r - sqrtf(fmaxf(0, r * r - dy * dy));
@@ -520,7 +536,7 @@ void plat_rrect(float x, float y, float w, float h, float r, uint32_t c) {
     }
     SDL_FRect m = { x, y + ceilf(r), w, h - 2 * ceilf(r) }; if (m.h > 0) SDL_RenderFillRectF(ren, &m);
 }
-void plat_rrect_line(float x, float y, float w, float h, float r, uint32_t c) {
+void plat_rrect_line(float x, float y, float w, float h, float r, uint32_t c) { SKIPDRAW
     plat_rect(x + r, y, w - 2 * r, 1, c); plat_rect(x + r, y + h - 1, w - 2 * r, 1, c);
     plat_rect(x, y + r, 1, h - 2 * r, c); plat_rect(x + w - 1, y + r, 1, h - 2 * r, c);
     plat_line(x + 1, y + r, x + r, y + 1, 1, c); plat_line(x + w - 1, y + r, x + w - r, y + 1, 1, c);
@@ -534,16 +550,16 @@ static struct { char *s; int size; Img im; } tc[TC]; static int tcn;
 static int tc_get(float size, const char *s) {
     int sz = (int)(size * 10);
     for (int i = 0; i < TC; i++) if (tc[i].s && tc[i].size == sz && !strcmp(tc[i].s, s)) return i;
-    int i = tcn++ % TC; if (tc[i].s) { free(tc[i].s); free(tc[i].im.px); tc[i].s = NULL; }
+    uint64_t tm0 = SDL_GetPerformanceCounter(); int i = tcn++ % TC; if (tc[i].s) { free(tc[i].s); free(tc[i].im.px); tc[i].s = NULL; }
     TTF_Font *f = font(size); SDL_Color w = { 255, 255, 255, 255 };
     SDL_Surface *sf = TTF_RenderUTF8_Blended(f, *s ? s : " ", w); SDL_Surface *c = SDL_ConvertSurfaceFormat(sf, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(sf);
     tc[i].im.w = c->w; tc[i].im.h = c->h; tc[i].im.px = malloc((size_t)c->w * c->h * 4);
     for (int y = 0; y < c->h; y++) memcpy(tc[i].im.px + (size_t)y * c->w * 4, (uint8_t *)c->pixels + (size_t)y * c->pitch, (size_t)c->w * 4);
-    tc[i].s = strdup(s); tc[i].size = sz; SDL_FreeSurface(c);
+    tc[i].s = strdup(s); tc[i].size = sz; SDL_FreeSurface(c); prof_text += SDL_GetPerformanceCounter() - tm0;
     return i;
 }
 float plat_text_w(float size, const char *s) { if (!*s) return 0; int w, h; TTF_SizeUTF8(font(size), s, &w, &h); return (float)w; }
-void plat_text(float x, float y, float size, uint32_t c, int fl, const char *s) {
+void plat_text(float x, float y, float size, uint32_t c, int fl, const char *s) { SKIPDRAW
     if (!*s) return; int i = tc_get(size, s); float w = (float)tc[i].im.w, h = (float)tc[i].im.h;
     if ((fl & 3) == T_CENTER) x -= w / 2; else if ((fl & 3) == T_RIGHT) x -= w;
     if (fl & T_SHADOW) sw_blit(&tc[i].im, 0, 0, tc[i].im.w, tc[i].im.h, x + 1, y + 1, w, h, 0, 0, 0, (c & 255) * 3 / 5);
@@ -660,19 +676,12 @@ static void fb_backdrops(void) {
     if (bg_con.px && bg_thr.px && bg_pad.px) chrome_build();
 }
 static bool wiiu_video_init(void) {
-    static bool first = true;
     OSScreenInit();
     fbtv.size = OSScreenGetBufferSizeEx(SCREEN_TV); fbdr.size = OSScreenGetBufferSizeEx(SCREEN_DRC);
-    /* The screen buffers live in the foreground bucket, like libwhb's console does: the system takes that memory back when the HOME menu opens (we free it
-     * on release) and the HOME menu can then draw; we allocate it again when we get the foreground back. */
-    void *fg = (void *)MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG);
-    fbtv.mem = fg ? wiiu_frm_alloc(fg, fbtv.size, 0x100) : NULL; fbdr.mem = fg ? wiiu_frm_alloc(fg, fbdr.size, 0x100) : NULL;
-    if (!fbtv.mem || !fbdr.mem) { wlog("foreground bucket too small: using the normal heap for the screens"); fg_used = false;
-        if (!fbtv.mem && !fbdr.mem) { fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100); } }
-    else fg_used = true;
+    fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100);
     if (!fbtv.mem || !fbdr.mem) { wlog("out of memory for the screens"); return false; }
     memset(fbtv.mem, 0, fbtv.size); memset(fbdr.mem, 0, fbdr.size);
-    if (first) { first = false; fb_backdrops(); if (!bg_con.px || !bg_thr.px || !bg_pad.px) { wlog("out of memory for the backdrops"); return false; } }
+    fb_backdrops(); if (!bg_con.px || !bg_thr.px || !bg_pad.px) { wlog("out of memory for the backdrops"); return false; }
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr);
     return true;
