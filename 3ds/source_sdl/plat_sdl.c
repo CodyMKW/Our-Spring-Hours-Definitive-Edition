@@ -78,6 +78,7 @@ static float finger_x, finger_y; static bool finger_down;
 #ifdef WIIU_DUAL
 /* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
 typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; uint32_t *cand[2]; unsigned gen[2]; int nc; } Fb;   /* cand: the (up to) two buffer halves OSScreen alternates between; gen: which backdrop version each half holds */
+static unsigned bg_gen = 1;
 static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
@@ -232,8 +233,8 @@ bool plat_frame_begin(void) {
     for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
         if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
-        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { ps_released = true; ProcUIDrawDoneRelease(); continue; }
-        else if (ps == PROCUI_STATUS_IN_FOREGROUND) { if (ps_released) { ps_released = false; wiiu_video_init(); } break; }
+        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; OSScreenShutdown(); ProcUIDrawDoneRelease(); continue; }
+        else if (ps == PROCUI_STATUS_IN_FOREGROUND) { if (ps_released) { ps_released = false; fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; bg_gen++; wiiu_video_init(); wlog("back in the foreground"); } break; }
         else break;
     }
 #endif
@@ -260,23 +261,25 @@ bool plat_frame_begin(void) {
 #ifdef WIIU_DUAL
     {   /* GamePad: buttons, left stick and the touch screen (calibrated to 854x480; the touch screen is drawn 2x at DR_MX) */
         VPADStatus vsb[8]; VPADReadError ve = VPAD_READ_SUCCESS;
-        int ns = VPADRead(VPAD_CHAN_0, vsb, 8, &ve);   /* every sample since the last call: a short tap during a slow frame must not be lost */
+        int ns = VPADRead(VPAD_CHAN_0, vsb, 8, &ve);   /* every sample since the last call (newest first): a short tap during a slow frame must not be lost */
+        static uint32_t pheld; static bool pth_; static int ptx, pty;   /* the last known GamePad state, reused on frames that bring no new sample */
         if (ns > 0 && ve == VPAD_READ_SUCCESS) {
-            pad_seen = true;
+            pad_seen = true; pheld = 0; pth_ = false;
             static const struct { uint32_t b, k; } VM[] = { {VPAD_BUTTON_A, K_A}, {VPAD_BUTTON_B, K_B}, {VPAD_BUTTON_X, K_X}, {VPAD_BUTTON_Y, K_Y}, {VPAD_BUTTON_L, K_L}, {VPAD_BUTTON_R, K_R},
                 {VPAD_BUTTON_PLUS, K_START}, {VPAD_BUTTON_MINUS, K_SELECT}, {VPAD_BUTTON_UP, K_UP}, {VPAD_BUTTON_DOWN, K_DOWN}, {VPAD_BUTTON_LEFT, K_LEFT}, {VPAD_BUTTON_RIGHT, K_RIGHT}, {VPAD_BUTTON_ZL, K_ZL}, {VPAD_BUTTON_ZR, K_ZR} };
-            for (int n = 0; n < ns; n++) {
+            for (int n = ns - 1; n >= 0; n--) {
                 VPADStatus *v = &vsb[n];
-                for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (v->hold & VM[i].b) held |= VM[i].k;
-                if (v->leftStick.x < -0.5f) held |= K_LEFT; if (v->leftStick.x > 0.5f) held |= K_RIGHT; if (v->leftStick.y > 0.5f) held |= K_UP; if (v->leftStick.y < -0.5f) held |= K_DOWN;
+                for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (v->hold & VM[i].b) pheld |= VM[i].k;
+                if (v->leftStick.x < -0.5f) pheld |= K_LEFT; if (v->leftStick.x > 0.5f) pheld |= K_RIGHT; if (v->leftStick.y > 0.5f) pheld |= K_UP; if (v->leftStick.y < -0.5f) pheld |= K_DOWN;
                 if (v->tpNormal.touched) {
                     VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &v->tpNormal);
                     float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
-                    if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { th = true; tx = (int)lx; ty = (int)ly; }
-                    else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) held |= PADB[b].k; }   /* side touch buttons */
+                    if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { pth_ = true; ptx = (int)lx; pty = (int)ly; }
+                    else { int b = pad_btn((int)cal.x, (int)cal.y); if (b >= 0) pheld |= PADB[b].k; }   /* side touch buttons */
                 }
             }
         }
+        held |= pheld; if (pth_) { th = true; tx = ptx; ty = pty; }
     }
 #else
     if (finger_down) {   /* the GamePad shows a copy of the whole 1280x720 picture; the touch screen sits at (W_BX, W_BY) at W_SC x */
@@ -608,7 +611,7 @@ static void fb_attach(int id, Fb *f) {
  *   Console layout (default): TV = a framed 2x top screen on the left, the touch screen mirrored beside it for anyone watching, a status panel, header and footer.
  *   Theater layout (ZL+ZR toggles): TV = the top screen at 3x, full height.
  *   GamePad: the touch screen at 2x in the middle, title/status on the left, controls on the right.  Petals drift over the chrome on both. */
-static Surf bg_con, bg_thr, bg_pad; static int tv_layout, bg_sig = -1; static unsigned bg_gen = 1;   /* bg_gen: bumped whenever a backdrop changes, so a static one is copied only once per buffer half */
+static Surf bg_con, bg_thr, bg_pad; static int tv_layout, bg_sig = -1; /* bg_gen (declared near the top): bumped whenever a backdrop changes, so a static one is copied only once per buffer half */
 typedef struct { float x, y, v, ph, s; } Petal; static Petal pet[16];
 static void chrome_draw_status(float x, float y, bool tv) {
     int on = net_state > 0;
@@ -679,15 +682,26 @@ static void bg_copy(Surf *d, const Surf *bg, const Rc *cv, int nc) {
     }
 }
 /* nearest-neighbour integer upscale of src into d at (dx,dy) */
-static void scale_into(Surf *d, int dx, int dy, const Surf *src, int k) {
+/* nearest-neighbour integer upscale of src into d at (dx,dy). With prev (a copy of what this buffer half already shows) only the changed part of each row is
+ * written and flushed: the framebuffer is slow memory, so not touching unchanged pixels (menus, backgrounds, the countdown) is where the time goes. */
+static void scale_diff(Surf *d, int dx, int dy, const Surf *src, int k, uint32_t *prev, bool flush) {
     static uint32_t line[1280];   /* built in cached memory: the framebuffer is slow to read back, so rows are only ever written */
     for (int sy = 0; sy < src->h; sy++) {
-        const uint32_t *sr = (const uint32_t *)(src->px + (size_t)sy * src->pitch); uint32_t *r0 = (uint32_t *)(d->px + (size_t)(dy + sy * k) * d->pitch) + dx;
-        if (k == 1) { memcpy(r0, sr, (size_t)src->w * 4); continue; }
-        uint32_t *o = line; for (int x = 0; x < src->w; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *o++ = v; }
-        for (int r = 0; r < k; r++) memcpy((uint32_t *)(d->px + (size_t)(dy + sy * k + r) * d->pitch) + dx, line, (size_t)src->w * k * 4);
+        const uint32_t *sr = (const uint32_t *)(src->px + (size_t)sy * src->pitch); int x0 = 0, x1 = src->w - 1;
+        if (prev) {
+            uint32_t *pr = prev + (size_t)sy * src->w;
+            while (x0 <= x1 && sr[x0] == pr[x0]) x0++;
+            if (x0 > x1) continue;
+            while (sr[x1] == pr[x1]) x1--;
+            memcpy(pr + x0, sr + x0, (size_t)(x1 - x0 + 1) * 4);
+        }
+        int n = x1 - x0 + 1;
+        if (k == 1) { uint32_t *r0 = (uint32_t *)(d->px + (size_t)(dy + sy) * d->pitch) + dx + x0; memcpy(r0, sr + x0, (size_t)n * 4); if (flush) DCFlushRange(r0, (uint32_t)n * 4); continue; }
+        uint32_t *o = line; for (int x = x0; x <= x1; x++) { uint32_t v = sr[x]; for (int j = 0; j < k; j++) *o++ = v; }
+        for (int r = 0; r < k; r++) { uint32_t *dst = (uint32_t *)(d->px + (size_t)(dy + sy * k + r) * d->pitch) + dx + x0 * k; memcpy(dst, line, (size_t)n * k * 4); if (flush) DCFlushRange(dst, (uint32_t)n * k * 4); }
     }
 }
+static void scale_into(Surf *d, int dx, int dy, const Surf *src, int k) { scale_diff(d, dx, dy, src, k, NULL, false); }
 static void wiiu_present(void) {
     static uint32_t t0, prevz; static uint32_t stage[1280 * 720];
     if (bg_sig != (net_state > 0) * 2 + (npads > 0) * 4 + pad_seen) chrome_build();
@@ -705,25 +719,33 @@ static void wiiu_present(void) {
         }
         for (int k = 0; k < f->nc; k++) if (f->cand[k] == f->base) slot[i] = k;
     }
+    static uint32_t *snap[2][2][2]; static bool snapok[2][2];   /* [fb][buffer half][3DS screen]: what each half of each display currently shows */
     for (int i = 0; i < 2; i++) {
         Fb *f = fs[i]; Surf d = f->ok ? (Surf){ (uint8_t *)f->base, f->w, f->h, f->pitch * 4 } : (Surf){ (uint8_t *)stage, f->w, f->h, f->w * 4 };
         unsigned *gen = (f->ok && slot[i] >= 0) ? &f->gen[slot[i]] : NULL; bool need_bg = !gen || *gen != bg_gen;
+        int sl = gen ? slot[i] : 0; bool fl = f->ok;
+        if (!snap[i][sl][0]) { snap[i][sl][0] = calloc(400 * 240, 4); snap[i][sl][1] = calloc(320 * 240, 4); }
+        if (need_bg) snapok[i][sl] = false;
+        uint32_t *p0 = snapok[i][sl] ? snap[i][sl][0] : NULL, *p1 = snapok[i][sl] ? snap[i][sl][1] : NULL;
+        if (!gen) p0 = p1 = NULL;
+        if (!p0 && gen) { memset(snap[i][sl][0], 0, 400 * 240 * 4); memset(snap[i][sl][1], 0, 320 * 240 * 4); }
         if (i == 0) {
-            if (tv_layout) { Rc cv[1] = { { TV_MX, 0, TV_MX + 1200, 720 } }; if (need_bg) bg_copy(&d, &bg_thr, cv, 1); scale_into(&d, TV_MX, 0, &scr[0], 3); }
+            if (tv_layout) { Rc cv[1] = { { TV_MX, 0, TV_MX + 1200, 720 } }; if (need_bg) bg_copy(&d, &bg_thr, cv, 1); scale_diff(&d, TV_MX, 0, &scr[0], 3, p0 ? p0 : (gen ? snap[i][sl][0] : NULL), fl && !need_bg); }
             else {
                 Rc cv[2] = { { 26, 110, 826, 590 }, { 900, 140, 1220, 380 } }; if (need_bg) bg_copy(&d, &bg_con, cv, 2);
-                scale_into(&d, 26, 110, &scr[0], 2); scale_into(&d, 900, 140, &scr[1], 1);
+                scale_diff(&d, 26, 110, &scr[0], 2, p0 ? p0 : (gen ? snap[i][sl][0] : NULL), fl && !need_bg); scale_diff(&d, 900, 140, &scr[1], 1, p1 ? p1 : (gen ? snap[i][sl][1] : NULL), fl && !need_bg);
             }
-            if (gen) *gen = bg_gen;
+            if (need_bg && f->ok) DCFlushRange(f->base, (uint32_t)f->pitch * f->h * 4);
         } else {   /* the GamePad's side margins hold the touch buttons, which change when pressed: redraw them every frame */
             Rc cv[1] = { { DR_MX, 0, DR_MX + 640, 480 } }; bg_copy(&d, &bg_pad, cv, 1); tgt = &d;
             for (int b = 0; b < 8; b++) if (in.held & PADB[b].k) plat_rrect(PADB[b].x, PADB[b].y, 91, 100, 18, RGBA(255, 170, 205, 150));   /* pressed */
-            scale_into(&d, DR_MX, 0, &scr[1], 2);
+            if (f->ok) for (int y = 0; y < 480; y++) { uint32_t *r = f->base + (size_t)y * f->pitch; DCFlushRange(r, DR_MX * 4); DCFlushRange(r + DR_MX + 640, (854 - DR_MX - 640) * 4); }
+            scale_diff(&d, DR_MX, 0, &scr[1], 2, p1 ? p1 : (gen ? snap[i][sl][1] : NULL), fl && !need_bg);
+            if (need_bg && f->ok) DCFlushRange(f->base, (uint32_t)f->pitch * f->h * 4);
         }
+        if (gen) { *gen = bg_gen; snapok[i][sl] = true; }
         if (!f->ok) for (int y = 0; y < f->h; y++) for (int x = 0; x < f->w; x++) OSScreenPutPixelEx((OSScreenID)ids[i], x, y, stage[y * f->w + x]);
     }
-    if (fbtv.ok) DCFlushRange(fbtv.base, (uint32_t)fbtv.pitch * fbtv.h * 4); else DCFlushRange(fbtv.mem, fbtv.size);
-    if (fbdr.ok) DCFlushRange(fbdr.base, (uint32_t)fbdr.pitch * fbdr.h * 4); else DCFlushRange(fbdr.mem, fbdr.size);
     { uint64_t f0 = SDL_GetPerformanceCounter(); OSScreenFlipBuffersEx(SCREEN_TV); OSScreenFlipBuffersEx(SCREEN_DRC); prof_flip += SDL_GetPerformanceCounter() - f0; }
     tgt = &scr[0]; cur = 0;
     (void)t0;
