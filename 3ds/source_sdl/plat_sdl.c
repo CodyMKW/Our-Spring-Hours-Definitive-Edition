@@ -26,7 +26,7 @@
 typedef struct { uint8_t *px; int w, h, pitch; } Surf;   /* RGBA bytes, pitch in bytes; also used straight on the OSScreen buffers */
 static Surf scr[2], *tgt; static int cur = 0;
 #ifdef WIIU_DUAL
-static bool skip_now;   /* this frame is not drawn (the console is behind the 60 Hz game clock) */
+static bool skip_now; static uint64_t gb_t;   /* gb_t: when the game started drawing this frame */   /* this frame is not drawn (the console is behind the 60 Hz game clock) */
 #endif
 #else
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *scr[2]; static int cur = 0;
@@ -61,6 +61,8 @@ static TTF_Font *font(float size) {
 #define WIIU_DUAL 1
 #include <coreinit/screen.h>
 #include <coreinit/memdefaultheap.h>
+#include <coreinit/memheap.h>
+#include <coreinit/memframeheap.h>
 #include <coreinit/cache.h>
 #include <coreinit/foreground.h>
 #include <proc_ui/procui.h>
@@ -78,7 +80,7 @@ static float finger_x, finger_y; static bool finger_down;
 #ifdef WIIU_DUAL
 /* Frame buffers: what OSScreen gives us is a linear 32-bit picture whose row pitch we measure at start-up (see fb_cal). */
 typedef struct { void *mem; uint32_t size; uint32_t *base; int pitch, w, h; bool ok; uint32_t *cand[2]; unsigned gen[2]; int nc; } Fb;   /* cand: the (up to) two buffer halves OSScreen alternates between; gen: which backdrop version each half holds */
-static unsigned bg_gen = 1;
+static unsigned bg_gen = 1; static bool fg_used;
 static Fb fbtv = { .w = 1280, .h = 720 }, fbdr = { .w = 854, .h = 480 };
 static bool pad_seen;
 #define DR_MX 107   /* the touch screen is shown 2x (640x480) in the middle of the 854x480 GamePad */
@@ -233,7 +235,7 @@ bool plat_frame_begin(void) {
     for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
         if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
-        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; OSScreenShutdown(); ProcUIDrawDoneRelease(); continue; }
+        else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) { wlog("HOME: releasing the screen"); ps_released = true; OSScreenEnableEx(SCREEN_TV, FALSE); OSScreenEnableEx(SCREEN_DRC, FALSE); OSScreenShutdown(); if (fg_used) MEMFreeToFrmHeap(MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG), MEM_FRM_HEAP_FREE_ALL); else { MEMFreeToDefaultHeap(fbtv.mem); MEMFreeToDefaultHeap(fbdr.mem); } fbtv.mem = fbdr.mem = NULL; fbtv.ok = fbdr.ok = false; ProcUIDrawDoneRelease(); continue; }
         else if (ps == PROCUI_STATUS_IN_FOREGROUND) { if (ps_released) { ps_released = false; fbtv.nc = fbdr.nc = 0; fbtv.ok = fbdr.ok = false; bg_gen++; wiiu_video_init(); wlog("back in the foreground"); } break; }
         else break;
     }
@@ -271,7 +273,7 @@ bool plat_frame_begin(void) {
                 VPADStatus *v = &vsb[n];
                 for (unsigned i = 0; i < sizeof VM / sizeof *VM; i++) if (v->hold & VM[i].b) pheld |= VM[i].k;
                 if (v->leftStick.x < -0.5f) pheld |= K_LEFT; if (v->leftStick.x > 0.5f) pheld |= K_RIGHT; if (v->leftStick.y > 0.5f) pheld |= K_UP; if (v->leftStick.y < -0.5f) pheld |= K_DOWN;
-                if (v->tpNormal.touched) {
+                if (v->tpNormal.touched && v->tpNormal.validity == 0) {   /* the first samples of a touch are often flagged invalid: using them is what made taps miss */
                     VPADTouchData cal; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &cal, &v->tpNormal);
                     float lx = ((float)cal.x - DR_MX) / 2.0f, ly = (float)cal.y / 2.0f;
                     if (lx >= 0 && lx < 320 && ly >= 0 && ly < 240) { pth_ = true; ptx = (int)lx; pty = (int)ly; }
@@ -309,6 +311,7 @@ bool plat_frame_begin(void) {
     in.touch_down = th && !pth; in.touch_up = !th && pth; in.touch_held = th;
     if (th) { in.dx = tx - in.tx; in.dy = ty - in.ty; in.tx = tx; in.ty = ty; if (!pth) in.dx = in.dy = 0; } else in.dx = in.dy = 0;
 #ifdef WIIU_DUAL
+    gb_t = SDL_GetPerformanceCounter();
     if (skip_now) { tgt = NULL; return !quit_req; }
     for (int i = 0; i < 2; i++) for (int y = 0; y < scr[i].h; y++) { uint32_t *p = (uint32_t *)(scr[i].px + (size_t)y * scr[i].pitch); uint8_t k[4] = { 0, 0, 0, 255 }; uint32_t w; memcpy(&w, k, 4); for (int x = 0; x < scr[i].w; x++) p[x] = w; }
     cur = 0; tgt = &scr[0];
@@ -321,18 +324,19 @@ bool plat_frame_begin(void) {
 }
 void plat_frame_end(void) {
 #ifdef WIIU_DUAL
-    { static uint64_t tp, last, n, drawn, skipped; static double next_tick; static int skip_run;
+    { static uint64_t tp, tgm, last, n, drawn, skipped, t300; static double next_tick; static int skip_run;
       uint64_t a = SDL_GetPerformanceCounter();
-      if (!skip_now) { wiiu_present(); drawn++; } else skipped++;
+      if (!skip_now) { tgm += a - gb_t; wiiu_present(); drawn++; } else skipped++;
       last = SDL_GetPerformanceCounter(); tp += last - a;
       if (!nscript) {   /* the game logic is per-frame: keep it at 60 Hz and drop the drawing of a frame when we are late */
           double now = SDL_GetTicks();
           if (next_tick == 0 || now - next_tick > 500) next_tick = now;
           next_tick += 1000.0 / 60; double behind = now - next_tick;
-          if (behind > 8 && skip_run < 3) { skip_now = true; skip_run++; }
+          if (behind > 8 && skip_run < 7) { skip_now = true; skip_run++; }
           else { skip_now = false; skip_run = 0; if (behind < -1) SDL_Delay((Uint32)(-behind)); }
       }
-      if (++n % 300 == 0) { double f = 1000.0 / SDL_GetPerformanceFrequency(); wlog("perf: present %.1f ms avg (flip %.1f, buffer search %.1f), drawn %llu / skipped %llu of last frames", tp * f / (drawn ? drawn : 1), prof_flip * f / (drawn ? drawn : 1), prof_find * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped); tp = drawn = skipped = 0; prof_flip = prof_find = 0; } }
+      if (++n % 300 == 0) { double f = 1000.0 / SDL_GetPerformanceFrequency(); double secs = (double)(SDL_GetTicks() - t300) / 1000.0; t300 = SDL_GetTicks();
+          wlog("perf: logic %.0f Hz | game draw %.1f ms, present %.1f ms (flip %.1f, search %.1f) per drawn frame | drawn %llu skipped %llu", 300.0 / (secs > 0 ? secs : 1), tgm * f / (drawn ? drawn : 1), tp * f / (drawn ? drawn : 1), prof_flip * f / (drawn ? drawn : 1), prof_find * f / (drawn ? drawn : 1), (unsigned long long)drawn, (unsigned long long)skipped); tp = tgm = drawn = skipped = 0; prof_flip = prof_find = 0; } }
     return;
 #else
     SDL_SetRenderTarget(ren, NULL); SDL_SetRenderDrawColor(ren, 20, 20, 24, 255); SDL_RenderClear(ren);
@@ -655,13 +659,17 @@ static void fb_backdrops(void) {
 static bool wiiu_video_init(void) {
     static bool first = true;
     OSScreenInit();
-    if (first) {
-        first = false; fbtv.size = OSScreenGetBufferSizeEx(SCREEN_TV); fbdr.size = OSScreenGetBufferSizeEx(SCREEN_DRC);
-        fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100);
-        if (!fbtv.mem || !fbdr.mem) { wlog("out of memory for the screens"); return false; }
-        memset(fbtv.mem, 0, fbtv.size); memset(fbdr.mem, 0, fbdr.size);
-        fb_backdrops(); if (!bg_con.px || !bg_thr.px || !bg_pad.px) { wlog("out of memory for the backdrops"); return false; }
-    }
+    fbtv.size = OSScreenGetBufferSizeEx(SCREEN_TV); fbdr.size = OSScreenGetBufferSizeEx(SCREEN_DRC);
+    /* The screen buffers live in the foreground bucket, like libwhb's console does: the system takes that memory back when the HOME menu opens (we free it
+     * on release) and the HOME menu can then draw; we allocate it again when we get the foreground back. */
+    MEMHeapHandle fg = MEMGetBaseHeapHandle(MEM_BASE_HEAP_FG);
+    fbtv.mem = fg ? MEMAllocFromFrmHeapEx(fg, fbtv.size, 0x100) : NULL; fbdr.mem = fg ? MEMAllocFromFrmHeapEx(fg, fbdr.size, 0x100) : NULL;
+    if (!fbtv.mem || !fbdr.mem) { wlog("foreground bucket too small: using the normal heap for the screens"); fg_used = false;
+        if (!fbtv.mem && !fbdr.mem) { fbtv.mem = MEMAllocFromDefaultHeapEx(fbtv.size, 0x100); fbdr.mem = MEMAllocFromDefaultHeapEx(fbdr.size, 0x100); } }
+    else fg_used = true;
+    if (!fbtv.mem || !fbdr.mem) { wlog("out of memory for the screens"); return false; }
+    memset(fbtv.mem, 0, fbtv.size); memset(fbdr.mem, 0, fbdr.size);
+    if (first) { first = false; fb_backdrops(); if (!bg_con.px || !bg_thr.px || !bg_pad.px) { wlog("out of memory for the backdrops"); return false; } }
     DCFlushRange(fbtv.mem, fbtv.size); DCFlushRange(fbdr.mem, fbdr.size);
     fb_attach(SCREEN_TV, &fbtv); fb_attach(SCREEN_DRC, &fbdr);
     return true;
