@@ -19,7 +19,7 @@ The standalone Blossom Drop on the Wii U. It is the same game code as the 3DS ve
 | D-pad or left stick | Directions |
 | GamePad touch | The 3DS touch screen (the picture on the GamePad) |
 
-Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping. HOME works as usual (the dual build shuts down OSScreen and re-enables GX2 output around the HOME menu; a `home_try` marker plus a `home_lvl` file in the save folder step down to a plainer method if a previous attempt crashed).
+Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping. HOME works as usual (the dual build shuts down OSScreen and re-enables GX2 output around the HOME menu; a `home_try` marker plus a `home_lv3` file in the save folder step down to a plainer method if a previous attempt crashed).
 
 The GamePad is read only through `VPAD`; SDL is told not to open it, because SDL's Wii U driver drains the same VPAD queue and was stealing touch samples. The 8 side buttons beside the touch screen (L Y B − / R X A +) are touch targets. `log.txt` prints `controller N: <name>` for each SDL controller and a perf line every 300 frames.
 

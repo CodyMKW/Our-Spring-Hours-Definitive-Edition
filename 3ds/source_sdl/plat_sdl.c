@@ -102,8 +102,8 @@ extern void wiiu_gx2drc(int on) __asm__("GX2SetDRCEnable");
 static int home_level = 1;
 static void home_setup(void) {
     char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); FILE *f = fopen(hp, "rb");
-    char *d; size_t l; if (plat_store_read("home_lvl", &d, &l)) { if (l > 0 && d[0] >= '1' && d[0] <= '2') home_level = d[0] - '0'; free(d); }
-    if (f) { fclose(f); remove(hp); if (home_level < 2) home_level++; char v[2] = { (char)('0' + home_level), 0 }; plat_store_write("home_lvl", v, 1); wlog("HOME crashed last time: now using HOME level %d", home_level); }
+    char *d; size_t l; if (plat_store_read("home_lv3", &d, &l)) { if (l > 0 && d[0] >= '1' && d[0] <= '2') home_level = d[0] - '0'; free(d); }
+    if (f) { fclose(f); remove(hp); if (home_level < 2) home_level++; char v[2] = { (char)('0' + home_level), 0 }; plat_store_write("home_lv3", v, 1); wlog("HOME crashed last time: now using HOME level %d", home_level); }
     else wlog("HOME level %d", home_level);
 }
 static bool wiiu_video_init(void);
