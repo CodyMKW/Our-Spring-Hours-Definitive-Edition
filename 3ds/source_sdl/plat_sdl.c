@@ -102,8 +102,8 @@ extern void wiiu_gx2drc(int on) __asm__("GX2SetDRCEnable");
 static int home_level = 1;
 static void home_setup(void) {
     char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); FILE *f = fopen(hp, "rb");
-    char *d; size_t l; if (plat_store_read("home_level", &d, &l)) { if (l > 0 && d[0] >= '1' && d[0] <= '2') home_level = d[0] - '0'; free(d); }
-    if (f) { fclose(f); remove(hp); if (home_level < 2) home_level++; char v[2] = { (char)('0' + home_level), 0 }; plat_store_write("home_level", v, 1); wlog("HOME crashed last time: now using HOME level %d", home_level); }
+    char *d; size_t l; if (plat_store_read("home_lvl", &d, &l)) { if (l > 0 && d[0] >= '1' && d[0] <= '2') home_level = d[0] - '0'; free(d); }
+    if (f) { fclose(f); remove(hp); if (home_level < 2) home_level++; char v[2] = { (char)('0' + home_level), 0 }; plat_store_write("home_lvl", v, 1); wlog("HOME crashed last time: now using HOME level %d", home_level); }
     else wlog("HOME level %d", home_level);
 }
 static bool wiiu_video_init(void);
@@ -266,7 +266,8 @@ bool plat_frame_begin(void) {
 #ifdef WIIU_DUAL
     for (;;) {   /* HOME menu / exit: ProcUI tells us when we lose or regain the screen (blocks while we are in the background) */
         ProcUIStatus ps = ProcUIProcessMessages(TRUE);
-        if (ps == PROCUI_STATUS_EXITING) { quit_req = true; break; }
+        if (ps == PROCUI_STATUS_EXITING) { { char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); remove(hp); }   /* closing the game from the HOME menu is not a crash */
+            quit_req = true; break; }
         else if (ps == PROCUI_STATUS_RELEASE_FOREGROUND) {
             wlog("HOME: releasing the screen (level %d)", home_level); ps_released = true;
             { char hp[600]; snprintf(hp, sizeof hp, "%s/home_try", savedir); FILE *f = fopen(hp, "wb"); if (f) fclose(f); }   /* removed again on return: if it is still there at the next start, HOME crashed */
