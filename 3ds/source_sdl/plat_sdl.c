@@ -26,12 +26,14 @@
 typedef struct { uint8_t *px; int w, h, pitch; } Surf;   /* RGBA bytes, pitch in bytes; also used straight on the OSScreen buffers */
 static Surf scr[2], *tgt; static int cur = 0;
 #ifdef WIIU_DUAL
+#define WIIU_OPEN_PAD(i) open_pad(i)
 #define SKIPDRAW if (!tgt) return;   /* a skipped frame draws nothing: the game still calls us, so bail out before any geometry or text work */
 static uint64_t prof_fill, prof_blit, prof_text, prof_load;   /* ticks spent per drawing category, printed in the perf line */
 static bool skip_now; static uint64_t gb_t;   /* gb_t: when the game started drawing this frame */   /* this frame is not drawn (the console is behind the 60 Hz game clock) */
 #endif
 #else
 #define SKIPDRAW
+#define WIIU_OPEN_PAD(i) do { SDL_GameController *g_ = SDL_GameControllerOpen(i); if (g_) pads[npads++] = g_; } while (0)
 static SDL_Window *win; static SDL_Renderer *ren; static SDL_Texture *scr[2]; static int cur = 0;
 #endif
 static Input in; static char romfs[512] = "3ds/romfs", gfxdir[512] = "3ds/build/gfx", savedir[512] = "save_test";
@@ -142,6 +144,17 @@ static void wiiu_audio_open(void) {
 static uint32_t gettime(void) { return SDL_GetTicks(); }
 uint64_t plat_time_ms(void) { return gettime(); }
 
+#ifdef WIIU_DUAL
+/* The GamePad is read directly through VPAD. SDL's Wii U joystick driver reads the very same VPAD sample queue for every controller it has open, so each sample went either
+ * to SDL or to us - taps and button releases were randomly lost. Only other controllers (Pro Controller, Wiimotes) are opened through SDL. */
+static bool name_has(const char *h, const char *n) { for (; *h; h++) { const char *a = h, *b = n; while (*a && *b && (*a | 32) == (*b | 32)) { a++; b++; } if (!*b) return true; } return false; }
+static bool open_pad(int i) {
+    const char *nm = SDL_GameControllerNameForIndex(i); wlog("controller %d: %s", i, nm ? nm : "?");
+    if (nm && (name_has(nm, "gamepad") || name_has(nm, "vpad"))) return false;
+    SDL_GameController *g = SDL_GameControllerOpen(i); if (!g) return false; pads[npads++] = g; return true;
+}
+#endif
+
 bool plat_init(int argc, char **argv) {
     const char *script_s = NULL;
     for (int i = 1; i < argc; i++) {
@@ -172,7 +185,7 @@ bool plat_init(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     scr[0] = (Surf){ calloc(400 * 240, 4), 400, 240, 400 * 4 }; scr[1] = (Surf){ calloc(320 * 240, 4), 320, 240, 320 * 4 }; tgt = &scr[0];
     SDL_GameControllerEventState(SDL_ENABLE);
-    for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) pads[npads++] = SDL_GameControllerOpen(i);
+    for (int i = 0; i < SDL_NumJoysticks() && npads < 8; i++) if (SDL_IsGameController(i)) open_pad(i);
     wlog("build dual-screen %s %s; own pixel renderer %s, %d controller(s)", __DATE__, __TIME__, scr[0].px && scr[1].px ? "ok" : "FAILED", npads);
     wiiu_audio_open();
 #elif defined(__WIIU__)
@@ -276,7 +289,7 @@ bool plat_frame_begin(void) {
 #ifdef __WIIU__
         else if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION) { finger_x = e.tfinger.x; finger_y = e.tfinger.y; finger_down = true; }
         else if (e.type == SDL_FINGERUP) { finger_down = false; }
-        else if (e.type == SDL_CONTROLLERDEVICEADDED && npads < 8) { SDL_GameController *g = SDL_GameControllerOpen(e.cdevice.which); if (g) pads[npads++] = g; }
+        else if (e.type == SDL_CONTROLLERDEVICEADDED && npads < 8) { WIIU_OPEN_PAD(e.cdevice.which); }
         else if (e.type == SDL_CONTROLLERDEVICEREMOVED) { for (int i = 0; i < npads; i++) if (pads[i] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads[i])) == e.cdevice.which) { SDL_GameControllerClose(pads[i]); pads[i] = pads[--npads]; break; } }
 #endif
     }
