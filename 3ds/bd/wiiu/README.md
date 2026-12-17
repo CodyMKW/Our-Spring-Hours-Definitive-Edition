@@ -19,7 +19,9 @@ The standalone Blossom Drop on the Wii U. It is the same game code as the 3DS ve
 | D-pad or left stick | Directions |
 | GamePad touch | The 3DS touch screen (the picture on the GamePad) |
 
-Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping. HOME works as usual.
+Pro Controller, Classic Controller and Wii Remote work through SDL's game-controller mapping. HOME works as usual (the dual build shuts down OSScreen and re-enables GX2 output around the HOME menu; a `home_try` marker plus a `home_level` file in the save folder step down to a plainer method if a previous attempt crashed).
+
+The GamePad is read only through `VPAD`; SDL is told not to open it, because SDL's Wii U driver drains the same VPAD queue and was stealing touch samples. The 8 side buttons beside the touch screen (L Y B − / R X A +) are touch targets. `log.txt` prints `controller N: <name>` for each SDL controller and a perf line every 300 frames.
 
 ## Screen layout (BlossomDrop.wuhb)
 Both displays are drawn separately, so each gets its own layout:
@@ -36,7 +38,7 @@ Both displays are drawn separately, so each gets its own layout:
 | `BlossomDrop-mirror.wuhb` ("Blossom Drop (mirror)" in Aroma) | one 1280x720 picture (both 3DS screens side by side, header, controls bar) on the TV, GamePad mirrors it | the earlier SDL/GPU build, compiled with `-DBD_WIIU_MIRROR`; use it if the default misbehaves |
 
 ## Online play and cross-play
-Uses the same relay as the 3DS and web versions (plain `http://bdonlinerelay.codymkw.workers.dev/`, via libcurl) and shows up on the relay's status page with a **Wii U** badge. The Wii U has no friend list the game can read, so you play with a **room code**: on the Online screen press Room code, type the same code as your opponent (on a 3DS, a Wii U or in the web version's "Play on 3DS" tab) and challenge them. The on-screen keyboard: touch keys or D-pad + A, B = delete, + = OK, - = cancel. You appear as `Player###`.
+Uses the same relay as the 3DS and web versions (plain `http://bdonlinerelay.codymkw.workers.dev/`, via libcurl) and shows up on the relay's status page with a **Wii U** badge. The Wii U has no friend list the game can read, so you play with a **room code**: on the Online screen press Room code, type the same code as your opponent (on a 3DS, a Wii U or in the web version's "Play on 3DS" tab) and challenge them. The on-screen keyboard: touch keys or D-pad + A, B = delete, + = OK, - = cancel. You appear as `Player###` until you press Name on the Online screen (ABC/abc key toggles case).
 
 ## Differences from the 3DS version
 - No friend list (room codes instead), no 3ds-Achievements tracker (in-game achievements work the same).
