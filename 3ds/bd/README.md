@@ -66,9 +66,29 @@ Title screen -> **Online - play with friends**.
 
 24 achievements (First Bloom, Cherry Tree, Chain Reaction, Garden Master, Insane Challenge, Online Champion, ...). Earned ones pop up after a match; see all of them (and your points) in **Records -> Achievements** (touch the button or press Y). Progress is saved in `bd_ach.txt` next to the other save files; achievements you already earned are granted retroactively from your stats on first launch. "Erase everything" in Options resets them.
 
-### 3ds-Achievements tracker (experimental, untested on hardware)
-The game keeps a block of memory (`bd_ach_mem`: magic `ACH1`, then one u32 per achievement, 1 = earned) that the [3ds-Achievements](https://github.com/LiamTrader43/3ds-Achievements) tracker can watch. CI runs `3ds/tools/gen_ach_defs.py BlossomDrop.elf OUT_DIR [nm]` (reads the symbol address from the ELF) and attaches the result as `definitions.txt` to the `blossom-3ds-latest` release.
+### 3ds-Achievements tracker (working, manual install)
+Confirmed working on a real 3DS, both in-game (with badge art) and in the [3ds-Achievements](https://github.com/LiamTrader43/3ds-Achievements) app. The pack is an optional extra that you install by hand; it is not part of the upstream project and there are no plans to submit it there.
 
-Line format (per that project's docs/adding-a-game.md): `ID 0xADDRESS size expected name | description | points`, e.g. `FIRST_BLOOM 0x0010B030 4 1 First Bloom | Finish your first match | 10`.
+**How it works.** The game keeps a block of memory (`bd_ach_mem`: magic `ACH1`, then one u32 per achievement, 1 = earned) that the tracker watches. CI runs `3ds/tools/gen_ach_defs.py BlossomDrop.elf OUT_DIR [nm]` (reads the symbol address from the ELF) and attaches the result to the `blossom-3ds-latest` release as `BlossomDrop-achievements.zip`.
 
-To try it: install 3ds-Achievements (Luma3DS required), download `BlossomDrop-achievements.zip` from the `blossom-3ds-latest` release together with the CIA, and extract it to the SD card root (it contains `achievements/games/000400000F7A0200/` with `definitions.txt`, `title.smdh` (HOME icon + name), `hero.bin` (background), `trophy.bin` (game achievement icons) and `icons.bin` (a picture per achievement)). `played.txt` and `progress.txt` in that folder are written by the tracker itself. The addresses are only valid for the exact CIA build, so re-download both after every update. Art is drawn by `3ds/tools/make_ach_art.py` and converted with the tracker's own tools by `3ds/tools/build_ach_pack.sh`. To ship it for everyone, open a PR adding that folder to the project's `main`.
+**Install (step by step).**
+1. Install 3ds-Achievements (needs Luma3DS custom firmware).
+2. From the `blossom-3ds-latest` release, download **both** `BlossomDrop.cia` and `BlossomDrop-achievements.zip`.
+3. Install the CIA (for example with FBI).
+4. Extract the zip to the **root of the SD card**, so you end up with `sd:/achievements/games/000400000F7A0200/` (`000400000F7A0200` is the game's title ID).
+5. Launch 3ds-Achievements, then start Blossom Drop. Earned achievements show up in the tracker app.
+
+**What is in the folder.**
+
+| File | Purpose |
+|---|---|
+| `definitions.txt` | Achievement list plus the memory address to watch |
+| `title.smdh` | HOME icon and name shown in the tracker |
+| `hero.bin` | Background image |
+| `trophy.bin` | Game achievement icons |
+| `icons.bin` | One picture per achievement |
+| `played.txt`, `progress.txt` | Written by the tracker itself, do not edit |
+
+**Keep them in sync.** The addresses in `definitions.txt` are only valid for the exact CIA build, so re-download the CIA and the zip together after every update, and replace the old folder.
+
+**Rebuilding the pack.** Art is drawn by `3ds/tools/make_ach_art.py` and converted with the tracker's own tools by `3ds/tools/build_ach_pack.sh OUT_DIR`.
