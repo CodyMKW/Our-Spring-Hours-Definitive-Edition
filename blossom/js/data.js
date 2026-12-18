@@ -50,28 +50,28 @@ window.BD = window.BD || {};
     {
       id: "cody", name: "Cody", color: "#8b7fc0", img: "../assets/characters/cody.webp", bg: "courtyard_bloom",
       tag: "The one who brings everyone together",
-      ability: { name: "Rally", icon: "❦", desc: "Instantly merges the best matching pair in the jar." },
+      ability: { name: "Rally", icon: "❦", desc: "Instantly merges the two best matching pairs in the jar." },
       quips: { start: ["Okay. Deep breath. Let's go.", "Nice and steady."], merge: ["That's the spirit!", "They fit together!"], big: ["Whoa, look at that one!"], combo: ["Everything's clicking!"], ability: ["Come on, everyone!"], over: ["...That went sideways. Again?"] },
       unlocks: [],
     },
     {
       id: "uraraka", name: "Uraraka", color: "#ff6f8f", img: "../assets/characters/uraraka.webp", bg: "courtyard_sunset",
       tag: "Gravity is a suggestion",
-      ability: { name: "Zero Gravity", icon: "◌", desc: "Everything floats for a few seconds, drifting together to merge." },
+      ability: { name: "Zero Gravity", icon: "◌", desc: "Everything floats for about 4.5 seconds, drifting together to merge." },
       quips: { start: ["Let's make it float!", "Ready when you are!"], merge: ["Yes!", "So pretty!"], big: ["Look at it go!"], combo: ["Chain reaction!"], ability: ["Release!"], over: ["Oh no, it all came down..."] },
       unlocks: [],
     },
     {
       id: "joseph", name: "Joseph", color: "#5b93c7", img: "../assets/characters/joseph.webp", bg: "home_morning",
       tag: "If it jams, give it a shake",
-      ability: { name: "Shake It Up", icon: "✵", desc: "Jostles every orb to repack the jar and free stuck pairs." },
+      ability: { name: "Shake It Up", icon: "✵", desc: "Jostles every orb to repack the jar and free stuck pairs. Refunds a quarter of the meter." },
       quips: { start: ["Eh, I'll wing it.", "Alright, alright."], merge: ["Nice.", "Easy."], big: ["Okay, that's actually cool."], combo: ["Called it."], ability: ["Hold on to your hat!"], over: ["Okay, that one's on the jar."] },
       unlocks: [],
     },
     {
       id: "falcon", name: "Falcon", color: "#7fa25c", img: "../assets/characters/falcon.webp", bg: "courtyard_day",
       tag: "Subtlety is overrated",
-      ability: { name: "Falcon Punch", icon: "☄", desc: "A flaming fist smashes down, shattering small orbs (up to Tomato).", },
+      ability: { name: "Falcon Punch", icon: "☄", desc: "A flaming fist smashes down, shattering orbs up to Lantern.", },
       quips: { start: ["I have a plan. You won't like it.", "Let's cause a scene."], merge: ["Boom!", "Called it!"], big: ["THAT'S what I'm talking about!"], combo: ["COMBO!"], ability: ["FALCON... PUNCH!"], over: ["Rematch. Immediately."] },
       unlocks: [
         { text: "Finish Part I of the visual novel", kind: "vn", check: finished(P1) },
@@ -81,7 +81,7 @@ window.BD = window.BD || {};
     {
       id: "cementoss", name: "Cementoss", color: "#b0713f", img: "../assets/characters/cementoss.webp", bg: "rooftop_sunset",
       tag: "Steady. Solid. Reliable.",
-      ability: { name: "Stone Shelf", icon: "▬", desc: "Raises a stone shelf across the jar for a few seconds to catch the pile." },
+      ability: { name: "Stone Shelf", icon: "▬", desc: "Raises a stone shelf across the jar for 10 seconds to catch the pile." },
       quips: { start: ["Patience.", "One piece at a time."], merge: ["Good.", "Solid."], big: ["A fine piece."], combo: ["Well done."], ability: ["Hold the line."], over: ["We rebuild."] },
       unlocks: [
         { text: "Finish Part I of the visual novel", kind: "vn", check: finished(P1) },
@@ -91,7 +91,7 @@ window.BD = window.BD || {};
     {
       id: "maki", name: "Maki", color: "#d0642f", img: "../assets/characters/maki.webp", bg: "rooftop_garden",
       tag: "Burn away what's in the way",
-      ability: { name: "Cleansing Fire", icon: "♨", desc: "Burns away every orb of the smallest tier in the jar." },
+      ability: { name: "Cleansing Fire", icon: "♨", desc: "Burns away every orb of the smallest tier, and every stone, in the jar." },
       quips: { start: ["Secure the perimeter.", "Let's work."], merge: ["Clean.", "Good."], big: ["Impressive."], combo: ["That's efficiency."], ability: ["Stand clear!"], over: ["Regroup. Go again."] },
       unlocks: [
         { text: "Finish Part II (Ashfall)", kind: "vn", check: finished(P2) },
@@ -121,7 +121,7 @@ window.BD = window.BD || {};
     {
       id: "allforone", name: "All For One", color: "#b3363b", img: "../assets/characters/allforone.webp", bg: "battlegrounds_dusk",
       tag: "Everything is mine to take",
-      ability: { name: "Absorb", icon: "☯", desc: "A vortex drags every orb to the middle of the jar." },
+      ability: { name: "Absorb", icon: "☯", desc: "A longer vortex drags every orb to the middle of the jar." },
       quips: { start: ["Show me what you can do.", "Entertain me."], merge: ["Mine.", "Good."], big: ["Magnificent."], combo: ["Yes. More."], ability: ["Come to me."], over: ["Even I lose, sometimes."] },
       unlocks: [
         { text: "Finish the Bonus Story, The Hundredth Petal", kind: "vn", check: finished(P4) },
@@ -161,7 +161,7 @@ window.BD = window.BD || {};
     {
       id: "minion", name: "The Hollow", color: "#8a8a98", img: "../assets/characters/minion.webp", bg: "corp_lobby",
       tag: "Quiet. Patient. Not quite gone.",
-      ability: { name: "Echo", icon: "◐", desc: "Your next drop leaves an echo: a second orb of the same tier lands beside it." },
+      ability: { name: "Echo", icon: "◐", desc: "Your next two drops each leave an echo: a second orb of the same tier lands beside them." },
       quips: { start: ["...Again.", "Quietly."], merge: ["...Yes.", "Mm."], big: ["...Remember this one."], combo: ["...Echoes."], ability: ["Once more."], over: ["It fades. It always does."] },
       unlocks: [
         { text: "Reach the true ending of Bonus Story II, Friendly Takeover", kind: "vn", check: finished(["ending_takeover"]) },
@@ -178,7 +178,23 @@ window.BD = window.BD || {};
         { text: "Score 15,000 in a single game", kind: "game", check: (s) => s.best >= 15000 },
       ],
     },
+    {
+      id: "una", name: "Una", color: "#3a3f4d", img: "../assets/characters_chibi/una.webp", bg: "home_morning", platform: "wiiu",
+      tag: "Two screens. One big idea.",
+      ability: { name: "Stylus Link", icon: "✎", desc: "Tap any orb: it flies to its nearest twin and the two merge. Passive: charges 20% faster." },
+      quips: { start: ["Pen's ready. Let's play!", "Eyes on both screens!"], merge: ["Linked!", "Click!"], big: ["That's a big one!"], combo: ["Off-TV play, on fire!"], ability: ["Tap, tap... link!"], over: ["Let me redraw that..."] },
+      unlocks: [{ text: "Exclusive to the Wii U version of Blossom Drop. Other versions can only play against her.", kind: "platform", check: () => false }],
+    },
+    {
+      id: "aqua", name: "Aqua", color: "#2fb7c4", img: "../assets/characters_chibi/aqua.webp", bg: "courtyard_lanterns", platform: "3ds",
+      tag: "Depth is all in how you look at it",
+      ability: { name: "Depth Orb", icon: "◈", desc: "Your next drop is a wildcard 3D orb: it merges with the first orb it touches, whatever the tier. Passive: sees the next two pieces." },
+      quips: { start: ["Slider all the way up!", "Fold open. Let's go!"], merge: ["Pop!", "Right in 3D!"], big: ["Look at the depth on that!"], combo: ["StreetPass combo!"], ability: ["Slider up!"], over: ["Closing the lid for now..."] },
+      unlocks: [{ text: "Exclusive to the 3DS version of Blossom Drop. Other versions can only play against her.", kind: "platform", check: () => false }],
+    },
   ];
+  /* Platform exclusives: "una" (Wii U) and "aqua" (3DS) can only be picked in their own version; every version can face them online. Keep them last: cross-play sends character *indexes*. */
+  BD.PLATFORM_CHARS = ["una", "aqua"];
   /* Character art follows the shared "art" setting (classic default / chibi), set from the VN's Options or the menu button. */
   BD.chibi = () => { try { return window.VN_CORE.Settings.get("art") === "chibi"; } catch (e) { return false; } };
   BD.CHARS.forEach(c => { const img = c.img; Object.defineProperty(c, "img", { enumerable: true, get() { return BD.chibi() ? "../assets/characters_chibi/" + c.id + ".webp" : img; } }); });
@@ -200,6 +216,7 @@ window.BD = window.BD || {};
 
   /* A character is unlocked when every condition is met (the ?unlock=all URL flag is a tester shortcut). */
   BD.isUnlocked = (ch, stats) => {
+    if (ch.platform) return false;   // Wii U / 3DS exclusives are never playable on the web
     if (/[?&]unlock=all/.test(location.search)) return true;
     return ch.unlocks.every(u => u.check(stats));
   };

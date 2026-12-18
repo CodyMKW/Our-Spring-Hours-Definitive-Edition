@@ -2,11 +2,14 @@
 #ifndef BD_H
 #define BD_H
 #include "game.h"
-#define NCH 14
+#define NCH 16     /* 14 shared characters + the two platform exclusives (indexes 14 = Una / Wii U, 15 = Aqua / 3DS; keep them last, the relay and web cross-play send indexes) */
+#ifndef BD_PLATFORM
+#define BD_PLATFORM "3ds"     /* what the relay shows next to our name: 3ds, wiiu (web clients say web) */
+#endif
 #define NT 10
 #define NSTAGE 8
 typedef struct { const char *id, *name, *tag, *ab_name, *ab_desc, *start, *big, *over; uint32_t color;
-                 int need_stage, need_kind, need_val; const char *need_txt; const char *bg; } Ch;
+                 int need_stage, need_kind, need_val; const char *need_txt; const char *bg; const char *plat; } Ch;   /* plat: NULL = everyone, else the only platform that can pick this character */
 enum { NK_NONE, NK_BEST, NK_TIER, NK_COMBO };
 typedef struct { const char *name; float r; int pts; uint32_t c[3]; } Tier;
 extern const Ch CH[NCH];
@@ -17,6 +20,8 @@ typedef struct { int games, best, maxTier, bestCombo, merges, last; int perBest[
 extern Stats ST;
 void stats_load(void); void stats_save(void);
 bool unlocked(int c);
+bool available(int c);    /* can this platform ever play this character? (false for the other console's exclusive) */
+int available_count(void);
 
 enum { M_ENDLESS, M_VERSUS, M_STORY, M_ONLINE };
 typedef struct { int mode, pch, och, diff, stage; unsigned peer; int64_t goAt; bool host; char oname[24]; } MatchCfg;   /* peer/goAt/host/oname: online only (goAt = relay-clock ms of the first drop) */

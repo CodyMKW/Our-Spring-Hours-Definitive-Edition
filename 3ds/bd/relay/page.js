@@ -58,7 +58,7 @@ footer{margin-top:26px;color:var(--mut);font-size:12.5px;text-align:center}foote
 <footer>Names and characters only &mdash; no friend codes are shown. Counters reset when the relay restarts. &middot; <a href="/api/status">JSON</a> &middot; Blossom Drop by CodyMKW</footer>
 </div>
 <script>
-var CH=[["cody","Cody","#6fbf8a"],["uraraka","Uraraka","#f08fb0"],["joseph","Joseph","#7fb0e8"],["falcon","Falcon","#e8b04a"],["cementoss","Cementoss","#a89a8a"],["maki","Maki","#8fb85a"],["light","Light Yagami","#c97a5a"],["shigaraki","Tomura Shigaraki","#8aa0c0"],["allforone","All For One","#9a6ab8"],["bigbird","Big Bird","#f0c030"],["nagant","Lady Nagant","#6a8a9a"],["mrtim","Mr Tim","#7a6a5a"],["minion","The Hollow","#8a5a8a"],["aiboss","CORTEX-9","#4ad0c0"]];
+var CH=[["cody","Cody","#6fbf8a"],["uraraka","Uraraka","#f08fb0"],["joseph","Joseph","#7fb0e8"],["falcon","Falcon","#e8b04a"],["cementoss","Cementoss","#a89a8a"],["maki","Maki","#8fb85a"],["light","Light Yagami","#c97a5a"],["shigaraki","Tomura Shigaraki","#8aa0c0"],["allforone","All For One","#9a6ab8"],["bigbird","Big Bird","#f0c030"],["nagant","Lady Nagant","#6a8a9a"],["mrtim","Mr Tim","#7a6a5a"],["minion","The Hollow","#8a5a8a"],["aiboss","CORTEX-9","#4ad0c0"],["una","Una","#4a8fd8"],["aqua","Aqua","#2fb7c4"]];
 var IMG="https://raw.githubusercontent.com/CodyMKW/Our-Spring-Hours-Definitive-Edition/main/assets/blossom/chibi/";
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}

@@ -129,7 +129,8 @@
       const b = el("button", "pick" + (locked ? " locked" : "") + (ch.id === selected ? " sel" : ""));
       b.type = "button"; b.style.setProperty("--c", ch.color); b.setAttribute("role", "option"); b.setAttribute("aria-selected", ch.id === selected);
       b.innerHTML = `<div class="pp">${portraitHTML(ch)}</div><b>${ch.name}</b><small>${locked ? "Locked" : ch.ability.name}</small>${locked ? '<span class="lock">\u{1F512}</span>' : ""}`;
-      b.addEventListener("click", () => { BD.sfx.init(); BD.sfx.click(); if (locked) { $("pickInfo").innerHTML = `<b>${ch.name}</b> is locked — unlock them in single player (<a style="color:var(--gold)" href="${location.protocol === "file:" ? "index.html" : "./"}">Blossom Drop</a>).`; return; } select(ch.id); });
+      b.addEventListener("click", () => { BD.sfx.init(); BD.sfx.click(); if (locked && ch.platform) { $("pickInfo").innerHTML = `<b>${ch.name}</b> is exclusive to the ${ch.platform === "wiiu" ? "Wii U" : "3DS"} version of Blossom Drop. You can still play against her online.`; return; }
+      if (locked) { $("pickInfo").innerHTML = `<b>${ch.name}</b> is locked — unlock them in single player (<a style="color:var(--gold)" href="${location.protocol === "file:" ? "index.html" : "./"}">Blossom Drop</a>).`; return; } select(ch.id); });
       box.appendChild(b);
     });
   }
@@ -227,7 +228,7 @@
   const cpuName = (lv) => "CPU · " + (lv <= 2 ? "Easy" : lv <= 5 ? "Normal" : lv <= 7 ? "Hard" : "Insane");
   function startCpu() {
     if (!BD.CPU) return; BD.sfx.init(); BD.sfx.click();
-    const lv = prof.cpuLevel || 5, pick = $("cpuRival").value, rid = pick === "random" ? BD.CHARS[(Math.random() * BD.CHARS.length) | 0].id : pick;
+    const lv = prof.cpuLevel || 5, pick = $("cpuRival").value, rid = pick === "random" ? BD.CHARS.filter(c => !c.platform)[(Math.random() * (BD.CHARS.length - BD.PLATFORM_CHARS.length)) | 0].id : pick;
     prof.cpuRival = pick; saveProf(); resetLink();
     link = BD.CPU.create({ level: lv, char: rid, deliver: (m) => { if (link && link.cpu) onMsg(m); } });
     role = "host"; opp = { name: cpuName(lv), char: rid, ready: true };            // role "host" so rematch works exactly like online
@@ -236,7 +237,7 @@
   function renderCpuPane() {
     const sel = $("cpuRival"); sel.innerHTML = "";
     const o = (v, t) => { const e = document.createElement("option"); e.value = v; e.textContent = t; sel.appendChild(e); };
-    o("random", "Random rival"); BD.CHARS.forEach(c => o(c.id, c.name)); sel.value = BD.CHAR[prof.cpuRival] ? prof.cpuRival : "random";
+    o("random", "Random rival"); BD.CHARS.filter(c => !c.platform).forEach(c => o(c.id, c.name)); sel.value = BD.CHAR[prof.cpuRival] ? prof.cpuRival : "random";
     const lv = prof.cpuLevel || 5; document.querySelectorAll("#cpuDiff .tab").forEach(b => b.classList.toggle("on", +b.dataset.lv === lv));
   }
 

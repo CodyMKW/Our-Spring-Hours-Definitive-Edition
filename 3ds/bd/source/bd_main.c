@@ -82,13 +82,13 @@ static int char_select(const char *title, bool any, bool view_only) {
         const Ch *h = chr(sel); bool lk = !any && !unlocked(sel);
         plat_target(0); snprintf(nm, 48, "bg_%s", h->bg); Img *bg = img_get(nm); if (bg) plat_img_draw(bg, 0, 0, 1, 1, 0, lk ? RGB(120, 120, 130) : RGB(255, 255, 255)); plat_rect(0, 0, 400, 240, RGBA(20, 8, 30, 120)); ui_fade_edges();
         { char pn[40]; snprintf(pn, 40, "chb_%s", h->id); Img *im = img_get(pn); float bob = sinf(ui_time * 2.2f) * 2; if (im) { plat_img_draw(im, 20 + (lk ? sinf(ui_time * 60) * shake * 12 : 0), 32 + bob, 160 / 192.0f, 160 / 192.0f, 0, lk ? RGB(30, 30, 40) : RGB(255, 255, 255)); } }
-        ui_card(196, 14, 192, 44, 12, RGBA(20, 8, 30, 185)); plat_text(206, 16, 20, lk ? RGB(190, 190, 205) : h->color, T_SHADOW, lk ? "???" : h->name);
+        ui_card(196, 14, 192, 44, 12, RGBA(20, 8, 30, 185)); plat_text(206, 16, 20, lk ? RGB(190, 190, 205) : h->color, T_SHADOW, (lk && !h->plat) ? "???" : h->name);
         if (!lk) plat_text(206, 40, 11, RGB(255, 225, 238), 0, h->tag); else plat_text(206, 40, 11, RGB(255, 200, 200), 0, "Locked");
         ui_card(196, 64, 192, 112, 12, RGBA(20, 8, 30, 185));
-        if (lk) { plat_text(206, 68, 14, RGB(255, 210, 225), 0, "How to unlock"); ui_text_box(206, 88, 172, 14, RGB(255, 245, 250), h->need_txt, 4); }
+        if (lk) { plat_text(206, 68, 14, RGB(255, 210, 225), 0, h->plat ? "Platform exclusive" : "How to unlock"); ui_text_box(206, 88, 172, 14, RGB(255, 245, 250), h->need_txt, 4); }
         else { plat_text(206, 68, 15, RGB(255, 210, 225), 0, h->ab_name); ui_text_box(206, 88, 172, 12, RGB(255, 245, 250), h->ab_desc, 5); }
         ui_card(196, 182, 192, 46, 12, RGBA(20, 8, 30, 185)); snprintf(nm, 48, "Best score   %d", ST.perBest[sel]); plat_text(206, 188, 14, RGB(255, 255, 255), 0, nm);
-        snprintf(nm, 48, "%d / %d unlocked", ({ int c = 0; for (int i = 0; i < NCH; i++) c += unlocked(i); c; }), NCH); plat_text(206, 208, 12, RGB(255, 210, 225), 0, nm);
+        snprintf(nm, 48, "%d / %d unlocked", ({ int c = 0; for (int i = 0; i < NCH; i++) c += unlocked(i); c; }), available_count()); plat_text(206, 208, 12, RGB(255, 210, 225), 0, nm);
         plat_target(1); ui_bg_bottom(ui_time);
         plat_rect(0, 0, 320, 30, RGBA(255, 255, 255, 18)); plat_text(14, 6, 17, RGB(255, 214, 228), T_SHADOW, title);
         plat_rrect(266, 5, 46, 21, 10, RGBA(255, 255, 255, 46)); plat_text(289, 8, 14, RGB(255, 235, 245), T_CENTER, "Back");

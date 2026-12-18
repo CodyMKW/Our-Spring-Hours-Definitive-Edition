@@ -33,20 +33,22 @@ static const int WEIGHTS[5] = { 34, 28, 20, 12, 6 };
 
 /* Unlocks no longer depend on the visual novel: beat Story stages and/or hit a score / orb / combo goal in any mode. */
 const Ch CH[NCH] = {
-    { "cody", "Cody", "The one who brings everyone together", "Rally", "Instantly merges the best matching pair in the jar.", "Okay. Deep breath. Let's go.", "Whoa, look at that one!", "Okay... again?", RGB(139, 127, 192), 0, NK_NONE, 0, "", "courtyard_bloom" },
-    { "uraraka", "Uraraka", "Gravity is a suggestion", "Zero Gravity", "Everything floats for a few seconds, drifting together to merge.", "Let's make it float!", "Look at it go!", "Oh no, it all came down...", RGB(255, 111, 143), 0, NK_NONE, 0, "", "courtyard_sunset" },
-    { "joseph", "Joseph", "Chaos, but make it tidy", "Shake It Up", "Jostles every orb to repack the jar and free stuck pairs.", "Eh, let's see what happens.", "Okay, that's actually cool.", "Called it. Not.", RGB(91, 147, 199), 0, NK_NONE, 0, "", "home_morning" },
-    { "falcon", "Falcon", "Subtlety is overrated", "Falcon Punch", "A flaming fist smashes down, shattering small orbs (up to Tomato).", "I have a plan. You won't like it.", "THAT'S what I'm talking about!", "Rematch. Immediately.", RGB(127, 162, 92), 2, NK_NONE, 0, "Clear Story stage 2", "courtyard_day" },
-    { "cementoss", "Cementoss", "Steady. Solid. Reliable.", "Stone Shelf", "Raises a stone shelf across the jar for a few seconds to catch the pile.", "Patience.", "A fine piece.", "We rebuild.", RGB(176, 113, 63), 3, NK_NONE, 0, "Clear Story stage 3", "rooftop_sunset" },
-    { "maki", "Maki", "Burn away what's in the way", "Cleansing Fire", "Burns away every orb of the smallest tier in the jar.", "Secure the perimeter.", "Impressive.", "Regroup. Go again.", RGB(208, 100, 47), 4, NK_NONE, 0, "Clear Story stage 4", "rooftop_garden" },
+    { "cody", "Cody", "The one who brings everyone together", "Rally", "Instantly merges the two best matching pairs in the jar.", "Okay. Deep breath. Let's go.", "Whoa, look at that one!", "Okay... again?", RGB(139, 127, 192), 0, NK_NONE, 0, "", "courtyard_bloom" },
+    { "uraraka", "Uraraka", "Gravity is a suggestion", "Zero Gravity", "Everything floats for about 4.5 seconds, drifting together to merge.", "Let's make it float!", "Look at it go!", "Oh no, it all came down...", RGB(255, 111, 143), 0, NK_NONE, 0, "", "courtyard_sunset" },
+    { "joseph", "Joseph", "Chaos, but make it tidy", "Shake It Up", "Jostles every orb to repack the jar and free stuck pairs. Refunds a quarter of the meter.", "Eh, let's see what happens.", "Okay, that's actually cool.", "Called it. Not.", RGB(91, 147, 199), 0, NK_NONE, 0, "", "home_morning" },
+    { "falcon", "Falcon", "Subtlety is overrated", "Falcon Punch", "A flaming fist smashes down, shattering orbs up to Lantern.", "I have a plan. You won't like it.", "THAT'S what I'm talking about!", "Rematch. Immediately.", RGB(127, 162, 92), 2, NK_NONE, 0, "Clear Story stage 2", "courtyard_day" },
+    { "cementoss", "Cementoss", "Steady. Solid. Reliable.", "Stone Shelf", "Raises a stone shelf across the jar for 10 seconds to catch the pile.", "Patience.", "A fine piece.", "We rebuild.", RGB(176, 113, 63), 3, NK_NONE, 0, "Clear Story stage 3", "rooftop_sunset" },
+    { "maki", "Maki", "Burn away what's in the way", "Cleansing Fire", "Burns away every orb of the smallest tier, and every stone, in the jar.", "Secure the perimeter.", "Impressive.", "Regroup. Go again.", RGB(208, 100, 47), 4, NK_NONE, 0, "Clear Story stage 4", "rooftop_garden" },
     { "light", "Light Yagami", "Everything according to plan", "Decree", "Choose your next piece. Passive: you can see the next four.", "I've already calculated this.", "Better than projected.", "...A miscalculation.", RGB(201, 165, 106), 5, NK_TIER, 8, "Clear Story stage 5 and grow a Wish Charm in one game", "hideout" },
     { "shigaraki", "Tomura Shigaraki", "Break it. Then break the pieces", "Decay", "Tap an orb to crumble it; its neighbors shrink one tier.", "...Fine.", "...Not bad.", "Pathetic. Again.", RGB(143, 183, 207), 6, NK_COMBO, 4, "Clear Story stage 6 and land a 4-chain combo", "ruined_dawn" },
-    { "allforone", "All For One", "Everything is mine to take", "Absorb", "A vortex drags every orb to the middle of the jar.", "Show me what you can do.", "Magnificent.", "Even I lose, sometimes.", RGB(179, 54, 59), 8, NK_NONE, 0, "Clear Story stage 8 (the final match)", "battlegrounds_dusk" },
+    { "allforone", "All For One", "Everything is mine to take", "Absorb", "A longer vortex drags every orb to the middle of the jar.", "Show me what you can do.", "Magnificent.", "Even I lose, sometimes.", RGB(179, 54, 59), 8, NK_NONE, 0, "Clear Story stage 8 (the final match)", "battlegrounds_dusk" },
     { "bigbird", "Big Bird", "Can you count to five with me?", "Count to Five", "Your next five drops are all the same tier as the piece in your hand.", "Hello, friend! Shall we count?", "Look how big it got!", "That's okay. We can try again, friend.", RGB(242, 194, 48), 0, NK_BEST, 4000, "Score 4,000 in one game", "courtyard_day" },
     { "nagant", "Lady Nagant", "One shot. No wasted motion.", "Sniper Shot", "Tap any orb to take it out cleanly for bonus points. Neighbors stay untouched.", "Let's not waste time.", "Good shot.", "...A miss. Reload.", RGB(138, 99, 201), 0, NK_TIER, 7, "Grow a Lantern in one game", "rooftop_night" },
     { "mrtim", "Mr Tim", "Everything is for sale", "Hostile Takeover", "Buys out your smallest orb. Your biggest orb below Cherry Tree grows one tier.", "Let's talk numbers.", "A very healthy quarter.", "Hmph. Market correction.", RGB(209, 167, 60), 0, NK_BEST, 8000, "Score 8,000 in one game", "penthouse" },
-    { "minion", "The Hollow", "Quiet. Patient. Not quite gone.", "Echo", "Your next drop leaves an echo: a second orb of the same tier lands beside it.", "...Again.", "...Remember this one.", "It fades. It always does.", RGB(138, 138, 152), 0, NK_TIER, 9, "Grow a Moon in one game", "corp_lobby" },
+    { "minion", "The Hollow", "Quiet. Patient. Not quite gone.", "Echo", "Your next two drops each leave an echo: a second orb of the same tier lands beside them.", "...Again.", "...Remember this one.", "It fades. It always does.", RGB(138, 138, 152), 0, NK_TIER, 9, "Grow a Moon in one game", "corp_lobby" },
     { "aiboss", "CORTEX-9", "Every outcome, pre-calculated", "Optimal Solution", "Solves the jar: every matching pair merges at once, chaining until none are left. Cost: long-lasting stones fill the jar. Passive: sees the next four, charges 60% faster.", "Calculating optimal drop.", "Exceeds projections.", "Error. Recalculating.", RGB(79, 208, 255), 8, NK_BEST, 12000, "Clear Story stage 8 and score 12,000 in one game", "server_core" },
+    { "una", "Una", "Two screens. One big idea.", "Stylus Link", "Tap any orb: it flies to its nearest twin and the two merge. Passive: charges 20% faster.", "Pen's ready. Let's play!", "That's a big one!", "Let me redraw that...", RGB(74, 143, 216), 0, NK_NONE, 0, "Wii U exclusive. Other versions can only play against her.", "home_morning", "wiiu" },
+    { "aqua", "Aqua", "Depth is all in how you look at it", "Depth Orb", "Your next drop is a wildcard 3D orb: it merges with the first orb it touches, whatever the tier. Passive: sees the next two pieces.", "Slider all the way up!", "Look at the depth on that!", "Closing the lid for now...", RGB(47, 183, 196), 0, NK_NONE, 0, "3DS exclusive. Other versions can only play against her.", "courtyard_lanterns", "3ds" },
 };
 
 Stats ST;
@@ -66,7 +68,10 @@ void stats_save(void) {
     for (int i = 0; i < NCH; i++) n += snprintf(b + n, 400 - n, " %d", ST.perBest[i]);
     n += snprintf(b + n, 400 - n, "\n"); plat_store_write("bd_save.txt", b, n);
 }
+bool available(int c) { return !CH[c].plat || !strcmp(CH[c].plat, BD_PLATFORM); }
+int available_count(void) { int n = 0; for (int i = 0; i < NCH; i++) n += available(i); return n; }
 bool unlocked(int c) {
+    if (!available(c)) return false;      /* the other console's exclusive is never playable here, only fightable online */
     if (getenv("BD_UNLOCK_ALL")) return true;   /* desktop test hook (getenv is always NULL on 3DS) */
     const Ch *h = &CH[c]; if (ST.cleared < h->need_stage) return false;
     if (h->need_kind == NK_NONE) return true;
@@ -75,7 +80,7 @@ bool unlocked(int c) {
 }
 
 /* ---- game state */
-typedef struct { float x, y, vx, vy, ang, r, born, over, pop, life; int tier; bool live; } Orb;   /* tier 0 = stone (never merges, crumbles after `life` seconds) */
+typedef struct { float x, y, vx, vy, ang, r, born, over, pop, life; int tier; bool live, wild; } Orb;   /* tier 0 = stone (never merges, crumbles after `life` seconds) */
 typedef struct { float x, y, vx, vy, life, max, size; uint32_t col; } Part;
 typedef struct { float x, y, life; int n; uint32_t col; char t[12]; } Pop;
 typedef struct { float x, y, r0, r1, life; uint32_t col; } Ring;
@@ -85,7 +90,7 @@ typedef struct Game {
     Orb o[MAXO]; Part p[200]; int np; Pop pop[10]; Ring rg[8];
     int ch, state; float t, accum, pointer, dropReady, shake, warn, meter;
     int held, queue[6]; int score, combo, bestCombo, maxTier, merges; float lastMerge;
-    int countLeft, golden, stones, longStones; float stoneT; bool echo, snipe;
+    int countLeft, golden, stones, longStones; float stoneT; int echo; bool snipe, link, wildNext;
     float zero, vortex, abilT; bool shelf; float shelfLife; bool punch; float px, py;
     char quip[100]; float quipT; float overAt; float air;
     /* versus */
@@ -113,7 +118,7 @@ static Orb *make_orb(int tier, float x, float y, float vx, float vy, float pop) 
     return NULL;
 }
 static void reset(int ch, bool cpu, int diff) {
-    Game *keep = G.opp; (void)keep; memset(&G, 0, sizeof G); G.ch = ch; G.cpu = cpu; G.diff = diff; G.state = S_PLAY; G.pointer = JW / 2; G.meter = 40; G.lastMerge = -99; G.air = 0.006f;
+    Game *keep = G.opp; (void)keep; memset(&G, 0, sizeof G); G.ch = ch; G.cpu = cpu; G.diff = diff; G.state = S_PLAY; G.pointer = JW / 2; G.meter = getenv("BD_FULL_METER") ? 100 : 40; G.lastMerge = -99; G.air = 0.006f;
     G.aiWait = 0.6f + (cpu ? 0.8f : 0);
     for (int i = 0; i < 6; i++) G.queue[i] = rand_tier();
     G.held = G.queue[0]; for (int i = 0; i < 5; i++) G.queue[i] = G.queue[i + 1]; G.queue[5] = rand_tier();
@@ -130,8 +135,12 @@ static void send_stones(int n) {   /* first cancel what is already coming at us,
     if (n > 0 && G.opp) { Game *o = G.opp; if (o->inc == 0) o->incAt = o->t + 1.6f; o->inc += n; if (o->inc > 12) o->inc = 12; G.sent += n; if (!G.cpu) plat_sfx("hit"); }
 }
 static void attack(int combo, int nt, bool full) { int n = attack_for(combo, nt, full); if (G.noatk) G.atkAcc += n; else send_stones(n); }
+static bool can_merge(const Orb *a, const Orb *b) {   /* same tier, or Aqua's wildcard Depth Orb touching anything below the top tier */
+    if (!a->tier || !b->tier) return false; if (a->tier == b->tier) return true;
+    return (a->wild && b->tier < NT) || (b->wild && a->tier < NT);
+}
 static void merge(Orb *a, Orb *b) {
-    int tier = a->tier; float mx = (a->x + b->x) / 2, my = (a->y + b->y) / 2, vx = (a->vx + b->vx) / 2, vy = (a->vy + b->vy) / 2;
+    int tier = (a->wild && !b->wild) ? b->tier : a->tier; float mx = (a->x + b->x) / 2, my = (a->y + b->y) / 2, vx = (a->vx + b->vx) / 2, vy = (a->vy + b->vy) / 2;
     kill(a); kill(b);
     G.combo = (G.t - G.lastMerge < 1.15f) ? G.combo + 1 : 1; G.lastMerge = G.t; if (G.combo > G.bestCombo) G.bestCombo = G.combo; G.merges++;
     float mult = 1 + 0.25f * (G.combo - 1);
@@ -146,7 +155,7 @@ static void merge(Orb *a, Orb *b) {
     add_score((int)(TIERS[nt - 1].pts * mult + 0.5f), mx, my, TIERS[nt - 1].c[1]);
     burst(mx, my, TIERS[nt - 1].c[1], 6 + nt * 2, 120 + nt * 22); ring(mx, my, TIERS[tier - 1].r * 2.2f, TIERS[nt - 1].c[1]);
     sfx(nt >= 7 ? "pop_big" : "pop"); if (nt >= 7) G.shake = fmaxf(G.shake, 5 + nt * 0.5f);
-    G.meter = fminf(100, G.meter + (2 + nt * 0.9f + (G.combo - 1) * 3) * (CH[G.ch].id[0] == 'a' && !strcmp(CH[G.ch].id, "aiboss") ? 1.6f : 1.0f));
+    G.meter = fminf(100, G.meter + (2 + nt * 0.9f + (G.combo - 1) * 3) * (CH[G.ch].id[0] == 'a' && !strcmp(CH[G.ch].id, "aiboss") ? 1.6f : !strcmp(CH[G.ch].id, "una") ? 1.2f : 1.0f));
     if (nt >= 7 && nt == G.maxTier) say(CH[G.ch].big);
     attack(G.combo, nt, false);
 }
@@ -205,7 +214,7 @@ static void physics(float dt) {
 static void process_merges(void) {
     bool used[MAXO] = { false };
     for (int k = 0; k < npairs; k++) {
-        Orb *A = &G.o[pi_[k]], *B = &G.o[pj_[k]]; if (!A->live || !B->live || !A->tier || A->tier != B->tier || used[pi_[k]] || used[pj_[k]]) continue;
+        Orb *A = &G.o[pi_[k]], *B = &G.o[pj_[k]]; if (!A->live || !B->live || !can_merge(A, B) || used[pi_[k]] || used[pj_[k]]) continue;
         float dx = B->x - A->x, dy = B->y - A->y, rs_ = A->r + B->r + 1.0f;
         if (dx * dx + dy * dy <= rs_ * rs_) { used[pi_[k]] = used[pj_[k]] = true; merge(A, B); }
     }
@@ -226,20 +235,23 @@ static bool use_ability(void) {
     if (!ability_ready()) return false;
     const char *id = CH[G.ch].id;
     if (!strcmp(id, "cody")) {
-        Orb *ba = NULL, *bb = NULL; float bs = -1e9f;
-        for (int i = 0; i < MAXO; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (!a->live || !b->live || !a->tier || a->tier != b->tier) continue; float d = hypotf(a->x - b->x, a->y - b->y), sc = a->tier * 1000 - d; if (sc > bs) { bs = sc; ba = a; bb = b; } }
-        if (!ba) { say("Nothing to rally yet!"); return false; }
-        ring(ba->x, ba->y, 120, RGB(201, 189, 245)); G.combo = 0; merge(ba, bb);
-    } else if (!strcmp(id, "uraraka")) { G.zero = 3.4f; for (int i = 0; i < MAXO; i++) if (G.o[i].live) { G.o[i].vx = G.o[i].vx * 0.3f + rr(-84, 84); G.o[i].vy = -rr(36, 132); } ring(JW / 2, JH / 2, 420, RGB(255, 179, 203)); }
+        Orb *pa[2] = { NULL, NULL }, *pb[2] = { NULL, NULL };
+        for (int k = 0; k < 2; k++) {   /* the buff: the two best pairs merge */
+            float bs = -1e9f;
+            for (int i = 0; i < MAXO; i++) for (int j = i + 1; j < MAXO; j++) { Orb *a = &G.o[i], *b = &G.o[j]; if (!a->live || !b->live || !a->tier || a->tier != b->tier) continue; if (k && (a == pa[0] || a == pb[0] || b == pa[0] || b == pb[0])) continue; float d = hypotf(a->x - b->x, a->y - b->y), sc = a->tier * 1000 - d; if (sc > bs) { bs = sc; pa[k] = a; pb[k] = b; } }
+        }
+        if (!pa[0]) { say("Nothing to rally yet!"); return false; }
+        G.combo = 0; for (int k = 0; k < 2; k++) if (pa[k]) { ring(pa[k]->x, pa[k]->y, 120, RGB(201, 189, 245)); merge(pa[k], pb[k]); }
+    } else if (!strcmp(id, "uraraka")) { G.zero = 4.5f; for (int i = 0; i < MAXO; i++) if (G.o[i].live) { G.o[i].vx = G.o[i].vx * 0.3f + rr(-84, 84); G.o[i].vy = -rr(36, 132); } ring(JW / 2, JH / 2, 420, RGB(255, 179, 203)); }
     else if (!strcmp(id, "joseph")) { G.shake = 16; for (int i = 0; i < MAXO; i++) if (G.o[i].live) { G.o[i].vx = rr(-300, 300); G.o[i].vy = -rr(240, 660); } ring(JW / 2, JH - 40, 360, RGB(156, 196, 232)); }
     else if (!strcmp(id, "falcon")) { G.punch = true; G.px = clampf(G.pointer, 40, JW - 40); G.py = -60; sfx("fire"); }
-    else if (!strcmp(id, "cementoss")) { G.shelf = true; G.shelfLife = 7.5f; G.shake = 8; burst(JW / 2, JH * 0.46f, RGB(201, 179, 154), 24, 220); }
+    else if (!strcmp(id, "cementoss")) { G.shelf = true; G.shelfLife = 10; G.shake = 8; burst(JW / 2, JH * 0.46f, RGB(201, 179, 154), 24, 220); }
     else if (!strcmp(id, "maki")) {
         int low = 99; for (int i = 0; i < MAXO; i++) if (G.o[i].live && G.o[i].tier > 0 && G.o[i].tier < low) low = G.o[i].tier; if (low == 99) { say("Nothing to burn yet!"); return false; }
-        G.shake = 10; ring(JW / 2, JH / 2, 480, RGB(255, 138, 61)); for (int i = 0; i < MAXO; i++) if (G.o[i].live && G.o[i].tier == low) flame(&G.o[i]);
+        G.shake = 10; ring(JW / 2, JH / 2, 480, RGB(255, 138, 61)); for (int i = 0; i < MAXO; i++) if (G.o[i].live && (G.o[i].tier == low || G.o[i].tier == 0)) flame(&G.o[i]);   /* the buff: stones burn too */
     } else if (!strcmp(id, "light")) { G.state = S_DECREE; return true; }
     else if (!strcmp(id, "shigaraki")) { bool any = false; for (int i = 0; i < MAXO; i++) any |= G.o[i].live; if (!any) { say("Nothing to crumble yet!"); return false; } G.state = S_DECAY; return true; }
-    else if (!strcmp(id, "allforone")) { G.vortex = 1.5f; }
+    else if (!strcmp(id, "allforone")) { G.vortex = 2.2f; }
     else if (!strcmp(id, "bigbird")) { G.countLeft = 4; ring(G.pointer, 20, 150, RGB(242, 194, 48)); say("Five of the same, coming up!"); }
     else if (!strcmp(id, "nagant")) { bool any = false; for (int i = 0; i < MAXO; i++) any |= G.o[i].live; if (!any) { say("Nothing to shoot yet!"); return false; } G.snipe = true; G.state = S_DECAY; return true; }
     else if (!strcmp(id, "mrtim")) {
@@ -251,7 +263,12 @@ static bool use_ability(void) {
         make_orb(nt, clampf(bx, TIERS[nt - 1].r + 2, JW - TIERS[nt - 1].r - 2), fminf(by, FLOOR - TIERS[nt - 1].r - 1), 0, 0, 0.6f);
         if (nt > G.maxTier) G.maxTier = nt; add_score(TIERS[nt - 1].pts, bx, by, RGB(255, 229, 143)); ring(bx, by, TIERS[nt - 1].r * 2.4f, RGB(255, 229, 143)); G.shake = 6;
     }
-    else if (!strcmp(id, "minion")) { G.echo = true; ring(G.pointer, 20, 130, RGB(185, 185, 201)); say("Your next drop will echo"); }
+    else if (!strcmp(id, "minion")) { G.echo = 2; ring(G.pointer, 20, 130, RGB(185, 185, 201)); say("Your next two drops will echo"); }
+    else if (!strcmp(id, "una")) {   /* Stylus Link: tap an orb and it merges with its nearest twin (the meter is only spent on a successful link) */
+        bool any = false; for (int i = 0; i < MAXO && !any; i++) for (int j = i + 1; j < MAXO; j++) if (G.o[i].live && G.o[j].live && G.o[i].tier && G.o[i].tier == G.o[j].tier && G.o[i].tier < NT) { any = true; break; }
+        if (!any) { say("Nothing to link yet!"); return false; } G.link = true; G.state = S_DECAY; return true;
+    }
+    else if (!strcmp(id, "aqua")) { G.wildNext = true; ring(G.pointer, 20, 140, RGB(159, 227, 255)); say("Your next drop is a wildcard Depth Orb"); }
     else if (!strcmp(id, "aiboss")) {
         int n = 0; G.noatk = true; G.atkAcc = 0;
         for (int guard = 0; guard < 60; guard++) {
@@ -264,11 +281,18 @@ static bool use_ability(void) {
         ring(JW / 2, JH / 2, 420, RGB(79, 208, 255)); G.shake = 10; say("Solved. Stones incoming!");
         { int k = 4 + n / 2; if (k > 9) k = 9; G.stones += k; G.stoneT = G.t + 0.7f; G.longStones += k; }   /* the cost: long-lived stones */
     }
-    G.meter = 0; return true;
+    G.meter = !strcmp(id, "joseph") ? 25 : 0; return true;   /* Joseph: the buff refunds a quarter of the meter */
 }
 static void decay_at(float lx, float ly) {
     Orb *hit = NULL; for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (o->live && hypotf(o->x - lx, o->y - ly) <= o->r) hit = o; }
     if (!hit) return;
+    if (G.link) {
+        int t = hit->tier; if (!t || t >= NT) { say("Pick an orb that is not a stone or a Cherry Tree"); return; }
+        Orb *twin = NULL; float td = 1e9f; for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (!o->live || o == hit || o->tier != t) continue; float d = hypotf(o->x - hit->x, o->y - hit->y); if (d < td) { td = d; twin = o; } }
+        if (!twin) { say("That one has no twin yet"); return; }
+        G.link = false; ring(hit->x, hit->y, 110, RGB(127, 214, 255)); ring(twin->x, twin->y, 110, RGB(127, 214, 255)); burst(hit->x, hit->y, RGB(127, 214, 255), 10, 200);
+        sfx("pop"); G.combo = 0; merge(hit, twin); G.meter = 0; G.state = S_PLAY; return;
+    }
     if (G.snipe) {
         G.snipe = false; add_score(((hit->tier ? TIERS[hit->tier - 1].pts : 4) * 3 + 1) / 2 + 1, hit->x, hit->y, RGB(201, 166, 255)); burst(hit->x, hit->y, RGB(201, 166, 255), 14 + hit->tier * 2, 220);
         ring(hit->x, hit->y, hit->r * 2.2f, RGB(201, 166, 255)); kill(hit); G.shake = 4; G.meter = 0; G.state = S_PLAY; return;
@@ -290,14 +314,15 @@ static void step_abilities(float dt) {
     if (G.shelf) { G.shelfLife -= dt; if (G.shelfLife <= 0) { G.shelf = false; burst(JW / 2, JH * 0.46f, RGB(168, 149, 127), 30, 260); } }
     if (G.punch) {
         G.py += 1150 * dt; bool end = G.py > FLOOR - 20;
-        for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (!o->live) continue; if (hypotf(o->x - G.px, o->y - G.py) < o->r + 36) { if (o->tier <= 6) { flame(o); G.shake = 9; } else end = true; } }
+        for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (!o->live) continue; if (hypotf(o->x - G.px, o->y - G.py) < o->r + 36) { if (o->tier <= 7) { flame(o); G.shake = 9; } else end = true; } }
         if (end) { burst(G.px, fminf(G.py, FLOOR - 20), RGB(255, 138, 61), 26, 340); ring(G.px, G.py, 200, RGB(255, 138, 61)); G.shake = 12; G.punch = false; }
     }
 }
 static void drop(void) {
     if (G.state != S_PLAY || G.t < G.dropReady) return;
-    float r = TIERS[G.held - 1].r; make_orb(G.held, clampf(G.pointer, r + 3, JW - r - 3), -46, 0, 90, 0.35f);
-    if (G.echo) { G.echo = false; float ex = clampf(clampf(G.pointer, r + 3, JW - r - 3) + (G.pointer < JW / 2 ? 1 : -1) * r * 2.15f, r + 3, JW - r - 3); make_orb(G.held, ex, -46 - r * 0.2f, 0, 90, 0.35f); ring(ex, 20, r * 1.6f, RGB(185, 185, 201)); }
+    float r = TIERS[G.held - 1].r; Orb *first = make_orb(G.held, clampf(G.pointer, r + 3, JW - r - 3), -46, 0, 90, 0.35f);
+    if (G.wildNext) { G.wildNext = false; if (first) first->wild = true; burst(G.pointer, 0, RGB(159, 227, 255), 14, 160); ring(G.pointer, 10, r * 1.8f, RGB(159, 227, 255)); }
+    if (G.echo > 0) { G.echo--; float ex = clampf(clampf(G.pointer, r + 3, JW - r - 3) + (G.pointer < JW / 2 ? 1 : -1) * r * 2.15f, r + 3, JW - r - 3); make_orb(G.held, ex, -46 - r * 0.2f, 0, 90, 0.35f); ring(ex, 20, r * 1.6f, RGB(185, 185, 201)); }
     sfx("drop");
     if (G.countLeft > 0) G.countLeft--;
     else { G.held = G.queue[0]; for (int i = 0; i < 5; i++) G.queue[i] = G.queue[i + 1]; G.queue[5] = rand_tier(); }
@@ -344,7 +369,12 @@ static void cpu_ai(float dt) {
         G.aiDec += dt; if (G.aiDec > 0.6f) { G.aiDec = 0; int best = 2, bt = 0; for (int i = 0; i < MAXO; i++) if (G.o[i].live && G.o[i].tier >= 1 && G.o[i].tier <= 5 && G.o[i].tier > bt) bt = G.o[i].tier; if (bt) best = bt; G.held = best; G.meter = 0; G.state = S_PLAY; } return;
     }
     if (G.state == S_DECAY) {
-        G.aiDec += dt; if (G.aiDec > 0.7f) { G.aiDec = 0; Orb *t = topmost(); if (t) decay_at(t->x, t->y); else { G.snipe = false; G.state = S_PLAY; } } return;
+        G.aiDec += dt; if (G.aiDec > 0.7f) { G.aiDec = 0; Orb *t = topmost();
+            if (G.link) {   /* Una as a CPU: link the highest orb that has a twin */
+                t = NULL; for (int i = 0; i < MAXO; i++) { Orb *a = &G.o[i]; if (!a->live || !a->tier || a->tier >= NT) continue; for (int j = 0; j < MAXO; j++) if (j != i && G.o[j].live && G.o[j].tier == a->tier) { if (!t || a->tier > t->tier) t = a; break; } }
+                if (!t) { G.link = false; G.state = S_PLAY; } else decay_at(t->x, t->y); return;
+            }
+            if (t) decay_at(t->x, t->y); else { G.snipe = false; G.state = S_PLAY; } } return;
     }
     if (!G.aiHas && G.t >= G.dropReady) { G.aiWait -= dt; if (G.aiWait <= 0) { G.aiTarget = choose_x(d); G.aiHas = true; } }
     if (G.aiHas) {
@@ -381,7 +411,7 @@ static void draw_jar(void) {
     float ly = sy(LINE_Y), wa = G.warn;
     for (int x = 0; x < (int)(JW * JS); x += 8) plat_rect(JX + x + ox, ly, 4, 1, wa > 0.1f ? RGBA(230, 60, 80, 200) : RGBA(200, 120, 140, 130));
     if (G.shelf) plat_rrect(sx(JW * 0.19f) + ox, sy(JH * 0.46f - 12), JW * 0.62f * JS, 24 * JS, 2, RGB(130, 112, 96));
-    for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (o->live) draw_orb(sx(o->x) + ox, sy(o->y), o->r * JS, o->tier, o->ang, o->pop); }
+    for (int i = 0; i < MAXO; i++) { Orb *o = &G.o[i]; if (o->live) { draw_orb(sx(o->x) + ox, sy(o->y), o->r * JS, o->tier, o->ang, o->pop); if (o->wild) { float hh = fmodf(ui_time * 240, 360) / 60.0f; int k = (int)hh % 6; static const uint32_t RB[6] = { RGB(255, 120, 150), RGB(255, 190, 100), RGB(255, 240, 120), RGB(130, 240, 160), RGB(120, 200, 255), RGB(190, 150, 255) }; plat_ring(sx(o->x) + ox, sy(o->y), o->r * JS * 0.9f, 3, RB[k]); } } }
     for (int i = 0; i < 8; i++) if (G.rg[i].life > 0) { float f = 1 - G.rg[i].life / 0.5f; plat_ring(sx(G.rg[i].x), sy(G.rg[i].y), (G.rg[i].r0 + (G.rg[i].r1 - G.rg[i].r0) * f) * JS, 1.5f, col_alpha(G.rg[i].col, 1 - f)); }
     for (int i = 0; i < G.np; i++) { Part *q = &G.p[i]; plat_rect(sx(q->x) - 1, sy(q->y) - 1, 2, 2, col_alpha(q->col, q->life / q->max)); }
     if (G.punch) { plat_circle(sx(G.px), sy(G.py), 36 * JS, RGB(255, 176, 60)); plat_circle(sx(G.px), sy(G.py), 22 * JS, RGB(255, 235, 150)); }
@@ -409,7 +439,7 @@ static void draw_panel(bool vs, int secs) {
     plat_text(x0 + 8, 10, 12, RGB(255, 210, 225), 0, "Score"); char b[40]; snprintf(b, 40, "%d", G.score); plat_text(x0 + 8, 24, 22, RGB(255, 255, 255), T_SHADOW, b);
     plat_text(x0 + w - 6, 12, 12, RGB(255, 210, 225), T_RIGHT, G.combo > 1 ? (snprintf(b, 40, "x%d combo", G.combo), b) : "");
     ui_card(x0, 60, w, 52, 12, RGBA(255, 255, 255, 46)); plat_text(x0 + 8, 62, 12, RGB(255, 210, 225), 0, "Next");
-    int nshow = (!strcmp(h->id, "light") || !strcmp(h->id, "aiboss")) ? 4 : 1;
+    int nshow = (!strcmp(h->id, "light") || !strcmp(h->id, "aiboss")) ? 4 : !strcmp(h->id, "aqua") ? 2 : 1;
     for (int i = 0; i < nshow; i++) { int tr = G.queue[i]; float r = TIERS[tr - 1].r * 0.34f; draw_orb(x0 + 22 + i * 32, 92, r > 17 ? 17 : r, tr, 0, 0); }
     float by = 118; bool ready = ability_ready();
     ui_card(x0, by, w, 52, 12, ready ? RGB(255, 236, 242) : RGBA(255, 255, 255, 40));
@@ -580,7 +610,7 @@ static MatchResult play_once(const MatchCfg *c) {
         int secs = (int)ceilf(clock);
         plat_target(0); if (vs) { gp = O; draw_top_vs(P->score, secs, c->diff); gp = P; } else draw_top_solo();
         plat_target(1); ui_bg_bottom(P->t); JX = 10; JY = 26; draw_jar(); draw_panel(vs, secs);
-        if (G.state == S_DECAY) { plat_rect(10, 26 + JH * JS - 18, JW * JS, 16, RGBA(20, 8, 30, 190)); plat_text(10 + JW * JS / 2, 26 + JH * JS - 17, 12, RGB(255, 255, 255), T_CENTER, G.snipe ? "Tap an orb to take the shot" : "Tap an orb to crumble it"); }
+        if (G.state == S_DECAY) { plat_rect(10, 26 + JH * JS - 18, JW * JS, 16, RGBA(20, 8, 30, 190)); plat_text(10 + JW * JS / 2, 26 + JH * JS - 17, 12, RGB(255, 255, 255), T_CENTER, G.snipe ? "Tap an orb to take the shot" : G.link ? "Tap an orb to link it with its twin" : "Tap an orb to crumble it"); }
         if (G.state == S_DECREE) {
             plat_rrect(8, 26, JW * JS + 4, JH * JS, 8, RGBA(30, 10, 44, 225)); plat_text(86, 30, 14, RGB(255, 225, 238), T_CENTER, "Decree: pick your next piece");
             for (int i = 0; i < 5; i++) { float y = 44 + i * 34; bool f = i == g_dsel; plat_rrect(16, y, 148, 30, 9, f ? RGB(255, 240, 246) : RGBA(255, 255, 255, 40)); draw_orb(36, y + 15, 12, i + 1, 0, 0); plat_text(56, y + 6, 15, f ? RGB(92, 44, 78) : RGB(255, 238, 246), 0, TIERS[i].name); }

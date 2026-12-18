@@ -27,7 +27,7 @@ const AchDef ACH[NACH] = {
     { "Stone Thrower", "Send 25 stones to rivals", 10 },
     { "Avalanche", "Send 200 stones to rivals", 30 },
     { "Growing Cast", "Unlock 5 characters", 10 },
-    { "Full Roster", "Unlock all 14 characters", 50 },
+    { "Full Roster", "Unlock every character available on this console", 50 },
     { "Friendly Match", "Finish a match against a friend online", 20 },
     { "Online Champion", "Win a match against a friend online", 30 },
 };
@@ -61,7 +61,7 @@ void ach_check(const MatchCfg *c, const MatchResult *r) {
     if (ST.wins >= 1) earn(15, &now); if (ST.wins >= 10) earn(16, &now);
     if (c && r && c->mode == M_VERSUS && c->diff >= 10 && r->result == R_WIN) earn(17, &now);
     if (ST.sent >= 25) earn(18, &now); if (ST.sent >= 200) earn(19, &now);
-    if (roster >= 5) earn(20, &now); if (roster >= NCH) earn(21, &now);
+    if (roster >= 5) earn(20, &now); if (roster >= available_count()) earn(21, &now);
     if (c && r && c->mode == M_ONLINE && (r->result == R_WIN || r->result == R_LOSE)) earn(22, &now);
     if (c && r && c->mode == M_ONLINE && r->result == R_WIN) earn(23, &now);
     if (now) { have |= now; mirror(); save(); }

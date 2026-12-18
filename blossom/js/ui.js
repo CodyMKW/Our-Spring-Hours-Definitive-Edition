@@ -68,7 +68,7 @@
     $("dIcon").textContent = ch.ability.icon; $("dAbName").textContent = ch.ability.name; $("dAbDesc").textContent = ch.ability.desc;
     const ul = $("dConds"); ul.innerHTML = "";
     if (!ch.unlocks.length) ul.innerHTML = '<li class="ok"><span class="tick">✓</span>Available from the start</li>';
-    ch.unlocks.forEach(u => { const ok = u.check(stats); ul.insertAdjacentHTML("beforeend", `<li class="${ok ? "ok" : ""}"><span class="tick">${ok ? "✓" : ""}</span><span>${u.text}</span><span class="kind">${u.kind === "vn" ? "Story" : "Game"}</span></li>`); });
+    ch.unlocks.forEach(u => { const ok = u.check(stats); ul.insertAdjacentHTML("beforeend", `<li class="${ok ? "ok" : ""}"><span class="tick">${ok ? "✓" : ""}</span><span>${u.text}</span><span class="kind">${u.kind === "vn" ? "Story" : u.kind === "platform" ? "Exclusive" : "Game"}</span></li>`); });
     const pc2 = stats.perChar[ch.id];
     $("dBest").innerHTML = open ? (pc2 ? `Best with ${ch.name.split(" ")[0]}: <b>${pc2.best.toLocaleString()}</b> · ${pc2.games} game${pc2.games === 1 ? "" : "s"}` : "No games yet — you got this.") : "Meet every condition to unlock.";
     const btn = $("playBtn"); btn.disabled = !open; btn.firstElementChild.textContent = open ? "Play" : "Locked";

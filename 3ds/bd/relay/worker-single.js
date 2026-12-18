@@ -8,7 +8,7 @@
 //   p=<principalId>   (decimal, required)     H=<hub epoch>            changes when the hub restarted (client resets its seq)
 //   k=<secret 8..32 chars, required>          T=<server ms>            used by the clients to agree on a start time
 //   n=<name, max 16>                          E=<error text>           (only on refusal)
-//   c=<character 0..13>                       o=<pid>|<name>|<ch>|<st> one per ONLINE mutual friend
+//   c=<character 0..15>                       o=<pid>|<name>|<ch>|<st> one per ONLINE mutual friend
 //   s=<0 menu | 1 in match>                   i=<seq>|<from>|<type>|<data>   one per queued message for you
 //   f=<pid,pid,...>  your friend list (optional; replaces the stored one)
 //   r=<room code A-Z0-9, max 8> (optional; two players with the same code count as friends)
@@ -75,7 +75,7 @@ class Hub {
     me.seen = now;
     me.plat = req.d === "web" ? "web" : req.d === "wiiu" ? "wiiu" : "3ds";   // clients that do not say (older 3DS builds) count as 3DS
     if (req.n !== undefined) me.name = clean(req.n, 16);
-    me.ch = Math.max(0, Math.min(13, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
+    me.ch = Math.max(0, Math.min(15, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
     if (req.f !== undefined) me.friends = new Set(req.f.split(",").filter(x => /^\d{1,10}$/.test(x)).slice(0, 120));
     if (req.r !== undefined) me.room = clean(req.r, 8).toUpperCase();
     const ack = parseInt(req.a, 10) || 0; if (ack) me.q = me.q.filter(m => m.seq > ack);
@@ -157,7 +157,7 @@ footer{margin-top:26px;color:var(--mut);font-size:12.5px;text-align:center}foote
 <footer>Names and characters only &mdash; no friend codes are shown. Counters reset when the relay restarts. &middot; <a href="/api/status">JSON</a> &middot; Blossom Drop by CodyMKW</footer>
 </div>
 <script>
-var CH=[["cody","Cody","#6fbf8a"],["uraraka","Uraraka","#f08fb0"],["joseph","Joseph","#7fb0e8"],["falcon","Falcon","#e8b04a"],["cementoss","Cementoss","#a89a8a"],["maki","Maki","#8fb85a"],["light","Light Yagami","#c97a5a"],["shigaraki","Tomura Shigaraki","#8aa0c0"],["allforone","All For One","#9a6ab8"],["bigbird","Big Bird","#f0c030"],["nagant","Lady Nagant","#6a8a9a"],["mrtim","Mr Tim","#7a6a5a"],["minion","The Hollow","#8a5a8a"],["aiboss","CORTEX-9","#4ad0c0"]];
+var CH=[["cody","Cody","#6fbf8a"],["uraraka","Uraraka","#f08fb0"],["joseph","Joseph","#7fb0e8"],["falcon","Falcon","#e8b04a"],["cementoss","Cementoss","#a89a8a"],["maki","Maki","#8fb85a"],["light","Light Yagami","#c97a5a"],["shigaraki","Tomura Shigaraki","#8aa0c0"],["allforone","All For One","#9a6ab8"],["bigbird","Big Bird","#f0c030"],["nagant","Lady Nagant","#6a8a9a"],["mrtim","Mr Tim","#7a6a5a"],["minion","The Hollow","#8a5a8a"],["aiboss","CORTEX-9","#4ad0c0"],["una","Una","#4a8fd8"],["aqua","Aqua","#2fb7c4"]];
 var IMG="https://raw.githubusercontent.com/CodyMKW/Our-Spring-Hours-Definitive-Edition/main/assets/blossom/chibi/";
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}

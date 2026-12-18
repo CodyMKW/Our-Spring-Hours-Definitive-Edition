@@ -6,7 +6,7 @@
 //   p=<principalId>   (decimal, required)     H=<hub epoch>            changes when the hub restarted (client resets its seq)
 //   k=<secret 8..32 chars, required>          T=<server ms>            used by the clients to agree on a start time
 //   n=<name, max 16>                          E=<error text>           (only on refusal)
-//   c=<character 0..13>                       o=<pid>|<name>|<ch>|<st> one per ONLINE mutual friend
+//   c=<character 0..15>                       o=<pid>|<name>|<ch>|<st> one per ONLINE mutual friend
 //   s=<0 menu | 1 in match>                   i=<seq>|<from>|<type>|<data>   one per queued message for you
 //   f=<pid,pid,...>  your friend list (optional; replaces the stored one)
 //   r=<room code A-Z0-9, max 8> (optional; two players with the same code count as friends)
@@ -73,7 +73,7 @@ class Hub {
     me.seen = now;
     me.plat = req.d === "web" ? "web" : req.d === "wiiu" ? "wiiu" : "3ds";   // clients that do not say (older 3DS builds) count as 3DS
     if (req.n !== undefined) me.name = clean(req.n, 16);
-    me.ch = Math.max(0, Math.min(13, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
+    me.ch = Math.max(0, Math.min(15, parseInt(req.c, 10) || 0)); me.st = req.s === "1" ? 1 : 0;
     if (req.f !== undefined) me.friends = new Set(req.f.split(",").filter(x => /^\d{1,10}$/.test(x)).slice(0, 120));
     if (req.r !== undefined) me.room = clean(req.r, 8).toUpperCase();
     const ack = parseInt(req.a, 10) || 0; if (ack) me.q = me.q.filter(m => m.seq > ack);

@@ -5,9 +5,6 @@
 #include <string.h>
 #include "bd.h"
 
-#ifndef BD_PLATFORM
-#define BD_PLATFORM "3ds"     /* what the relay shows next to our name: 3ds, wiiu (web clients say web) */
-#endif
 #ifndef BD_RELAY_URL
 #define BD_RELAY_URL "http://bdonlinerelay.codymkw.workers.dev/"     /* replaced by sdmc:/3ds/BlossomDrop/online.txt, or at build time with -DBD_RELAY_URL */
 #endif

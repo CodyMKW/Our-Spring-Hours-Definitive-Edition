@@ -13,7 +13,7 @@ Saves live in `sdmc:/3ds/BlossomDrop/` (`bd_save.txt`, `bd_cfg.txt`; `boot.log` 
 | Story Mode | Pick a hero and fight 8 CPU rivals in a row, each tougher (CPU level 1, 2, 3, 4, 5, 6, 8, 10). Winning a stage unlocks the next and saves progress. Rivals: Uraraka, Joseph, Falcon, Cementoss, Maki, Light, All For One, CORTEX-9 (if you are one of them, a stand-in rival takes the slot). |
 | Versus CPU | One match against any rival, Easy / Normal / Hard / Insane (CPU level 2 / 5 / 7 / 10). |
 | Endless | The classic solo jar — play until it overflows. |
-| Characters | Browse all 14 characters, their powers and how to unlock them. |
+| Characters | Browse every character, their powers and how to unlock them (14 shared + this console's exclusive). |
 | Records | Best scores and totals, best score per character. |
 | Options | Music / SFX volume, erase save. |
 | How to Play | Short illustrated guide. |
@@ -92,3 +92,16 @@ Confirmed working on a real 3DS, both in-game (with badge art) and in the [3ds-A
 **Keep them in sync.** The addresses in `definitions.txt` are only valid for the exact CIA build, so re-download the CIA and the zip together after every update, and replace the old folder.
 
 **Rebuilding the pack.** Art is drawn by `3ds/tools/make_ach_art.py` and converted with the tracker's own tools by `3ds/tools/build_ach_pack.sh OUT_DIR`.
+
+## Platform exclusive characters (Una and Aqua)
+
+Two extra characters can only be **picked** on their own console, but every version can **fight** them online (they are just character indexes 14 and 15 in the shared roster, so the relay and the web page show them correctly).
+
+| Index | Id | Name | Playable on | Power |
+|---|---|---|---|---|
+| 14 | `una` | Una | Wii U only | **Stylus Link** - tap any orb and it merges with its nearest twin (the meter is only spent on a successful link). Passive: charges 20% faster. |
+| 15 | `aqua` | Aqua | 3DS only | **Depth Orb** - your next drop is a wildcard: it merges with the first orb it touches, whatever the tier. Passive: sees the next two pieces. |
+
+How it works in code: each `CH[]` row in `bd_game.c` has a trailing `plat` field (`NULL`, `"3ds"` or `"wiiu"`); `available(c)` compares it with `BD_PLATFORM` (defined in `bd.h`, `-DBD_PLATFORM=\"wiiu\"` for the Wii U build), and `unlocked(c)` is always false when the character is not available. The achievement "Full Roster" counts only what the console can play (`available_count()`). The web game marks them with `platform: "una"/"aqua"` in `blossom/js/data.js` and never lets you pick them. The online relay must allow character numbers up to 15 (`hub.js`): redeploy it with `cd 3ds/bd/relay && npx wrangler deploy` after updating.
+
+Power tweaks that shipped with them (all versions): Cody's Rally merges the **two** best pairs; Uraraka's float lasts 4.5 s; Joseph refunds 25% of the meter; Falcon's punch breaks orbs up to Lantern; Cementoss' shelf lasts 10 s; Maki also burns stones; All For One's vortex lasts 2.2 s; The Hollow's echo applies to the next two drops.
